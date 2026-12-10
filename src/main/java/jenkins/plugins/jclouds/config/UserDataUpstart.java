@@ -76,13 +76,5 @@ public class UserDataUpstart extends Config {
         public UserDataUpstart newConfig(final String id) {
             return new UserDataUpstart(id, DEFAULT_NAME, "", DEFAULT_CONTENT);
         }
-
-        /**
-         * used for data migration only (config-file-provider prior 1.15)
-         */
-        @Override
-        public UserDataUpstart convert(Config config) {
-            return new UserDataUpstart(config.id, config.name, config.comment, config.content);
-        }
     }
 }

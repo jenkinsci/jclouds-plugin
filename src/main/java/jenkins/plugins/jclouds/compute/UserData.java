@@ -21,7 +21,7 @@ import edu.umd.cs.findbugs.annotations.NonNull;
 import edu.umd.cs.findbugs.annotations.Nullable;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import hudson.Extension;
-import hudson.model.AbstractDescribableImpl;
+import hudson.model.Describable;
 import hudson.model.Descriptor;
 import hudson.util.ListBoxModel;
 import java.lang.reflect.Field;
@@ -41,7 +41,7 @@ import org.kohsuke.stapler.verb.POST;
 /**
  * A simple "bean" for user data entries.
  */
-public final class UserData extends AbstractDescribableImpl<UserData> {
+public final class UserData implements Describable<UserData> {
 
     /**
      * The fileId from the config-file-provider plugin

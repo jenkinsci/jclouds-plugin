@@ -15,7 +15,6 @@
  */
 package jenkins.plugins.jclouds.cli;
 
-import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import hudson.slaves.Cloud;
 import hudson.util.EditDistance;
 import java.io.PrintStream;
@@ -46,9 +45,6 @@ class CliHelper {
         return ret;
     }
 
-    @SuppressFBWarnings(
-            value = {"DM_DEFAULT_ENCODING"},
-            justification = "Dont care for nullOutputStream")
     public static PrintStream getDevNull() {
         return new PrintStream(PrintStream.nullOutputStream());
     }

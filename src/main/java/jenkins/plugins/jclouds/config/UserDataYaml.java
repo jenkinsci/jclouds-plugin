@@ -75,13 +75,5 @@ public class UserDataYaml extends Config {
         public Config newConfig(final String id) {
             return new UserDataYaml(id, DEFAULT_NAME, "", DEFAULT_CONTENT);
         }
-
-        /**
-         * used for data migration only (config-file-provider prior 1.15)
-         */
-        @Override
-        public UserDataYaml convert(Config config) {
-            return new UserDataYaml(config.id, config.name, config.comment, config.content);
-        }
     }
 }

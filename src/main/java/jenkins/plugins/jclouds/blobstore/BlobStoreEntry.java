@@ -16,7 +16,7 @@
 package jenkins.plugins.jclouds.blobstore;
 
 import hudson.Extension;
-import hudson.model.AbstractDescribableImpl;
+import hudson.model.Describable;
 import hudson.model.Descriptor;
 import org.kohsuke.stapler.DataBoundConstructor;
 
@@ -25,7 +25,7 @@ import org.kohsuke.stapler.DataBoundConstructor;
  *
  * @author Vijay Kiran
  */
-public final class BlobStoreEntry extends AbstractDescribableImpl<BlobStoreEntry> {
+public final class BlobStoreEntry implements Describable<BlobStoreEntry> {
 
     /**
      * The container where the file is saved. See http://www.jclouds.org/documentation/userguide/blobstore-guide#container

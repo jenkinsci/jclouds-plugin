@@ -44,9 +44,9 @@ import edu.umd.cs.findbugs.annotations.Nullable;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import hudson.Extension;
 import hudson.Util;
-import hudson.model.AbstractDescribableImpl;
 import hudson.model.AutoCompletionCandidates;
 import hudson.model.Computer;
+import hudson.model.Describable;
 import hudson.model.Descriptor;
 import hudson.model.ItemGroup;
 import hudson.model.Label;
@@ -114,8 +114,7 @@ import org.kohsuke.stapler.verb.POST;
 /**
  * @author Vijay Kiran
  */
-public class JCloudsSlaveTemplate extends AbstractDescribableImpl<JCloudsSlaveTemplate>
-        implements Supplier<JCloudsNodeMetadata> {
+public class JCloudsSlaveTemplate implements Describable<JCloudsSlaveTemplate>, Supplier<JCloudsNodeMetadata> {
 
     private static final Logger LOGGER = Logger.getLogger(JCloudsSlaveTemplate.class.getName());
     private static final char SEPARATOR_CHAR = ',';

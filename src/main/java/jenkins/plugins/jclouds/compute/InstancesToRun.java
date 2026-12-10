@@ -17,8 +17,8 @@ package jenkins.plugins.jclouds.compute;
 
 import hudson.Extension;
 import hudson.Util;
-import hudson.model.AbstractDescribableImpl;
 import hudson.model.AbstractProject;
+import hudson.model.Describable;
 import hudson.model.Descriptor;
 import hudson.security.Permission;
 import hudson.slaves.Cloud;
@@ -32,7 +32,7 @@ import org.kohsuke.stapler.DataBoundConstructor;
 import org.kohsuke.stapler.QueryParameter;
 import org.kohsuke.stapler.verb.POST;
 
-public final class InstancesToRun extends AbstractDescribableImpl<InstancesToRun> implements Serializable {
+public final class InstancesToRun implements Describable<InstancesToRun>, Serializable {
 
     private static final long serialVersionUID = -1;
 
