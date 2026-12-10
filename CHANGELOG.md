@@ -17,7 +17,7 @@
 - Major rework of CLI. Documentation [here](CLI.md)
 - Added support for ecdsa-sha2-nistp256 and ssh-ed25519 key types when provisioning ssh-keys on agent nodes
 ### Version 2.39 (Apr 14, 2025)
-- Fixed ([JENKINS-63731](https://issues.jenkins.io/browse/JENKINS-63731))
+- Fixed ([JENKINS-63731](https://github.com/jenkinsci/jclouds-plugin/issues/341))
 - Enabled dependabot (thanks to Bruno Verachten)
 - Added github CODEOWNERS (thanks to Bruno Verachten)
 - Migrate from EE 8 to EE 9 in Jelly view (thanks to Basil Crow)
@@ -25,18 +25,18 @@
 - Fixed NumberFormatException in digitalocean2 provider
 ### Version 2.37 (released Feb 10, 2025)
 - Migrated from EE 8 to EE 9 (thanks to Basil Crow)
-- Disable static NAT on CloudStack, if assignPublicIp is disabled. Fixes (([JENKINS-74928](https://issues.jenkins.io/browse/JENKINS-74928)
+- Disable static NAT on CloudStack, if assignPublicIp is disabled. Fixes (([JENKINS-74928](https://github.com/jenkinsci/jclouds-plugin/issues/351)
 ### Version 2.36 (released Feb 9, 2025)
 - Updated jenkins base version and bom configuration
 - Fixed build with java-21 by updating parent pom (Thanks to Mark Waite)
-- Removed dependency on YUI. Fixes ([JENKINS-73539](https://issues.jenkins.io/browse/JENKINS-73539))
+- Removed dependency on YUI. Fixes ([JENKINS-73539](https://github.com/jenkinsci/jenkins/issues/16498))
 ### Version 2.35 (released Mar 5, 2024)
 - Updated jenkins base version and bom configuration (thanks to Aftab Alam)
 - Fixup compatibility with jenkins >= 2.440.1
   - Support new agent.jar parameters when provisioning inbound (JNLP) agents
   - Updated GUI to match recent GUI updates in jenkins core
 ### Version 2.34 (released Jan 3, 2024)
-- Added workaround for incompatibility of jclouds with newer GSON libs. Fixes ([JENKINS-72475](https://issues.jenkins.io/browse/JENKINS-72475))
+- Added workaround for incompatibility of jclouds with newer GSON libs. Fixes ([JENKINS-72475](https://github.com/jenkinsci/jclouds-plugin/issues/347))
 ### Version 2.33 (released Nov 20, 2023)
 - Removed dependency on Prototype.js
 ### Version 2.32 (released Nov 5, 2023)
@@ -76,7 +76,7 @@
 - Make jcloudsOneOffAgent available in pipeline snippet generator
 - Make JCloudsBuildWrapper available as withJclouds in snippet generator
 ### Version 2.24 (released Aug 15, 2021)
-- Prepare for core guava update. Fixes ([JENKINS-66318](https://issues.jenkins-ci.org/browse/JENKINS-66318))
+- Prepare for core guava update. Fixes ([JENKINS-66318](https://github.com/jenkinsci/jclouds-plugin/issues/344))
 
 ### Version 2.23 (released Mar 22, 2021)
 - Java11 compatibility
@@ -86,15 +86,15 @@
 - Fixed misc. deprecation warnings
 
 ### Version 2.22 (released Mar 17, 2021)
-- Replace table markup by div in jenkins >= 2.264 ([JENKINS-64537](https://issues.jenkins-ci.org/browse/JENKINS-64537))
+- Replace table markup by div in jenkins >= 2.264 ([JENKINS-64537](https://github.com/jenkinsci/jclouds-plugin/issues/342))
 - Bump up jclouds to v2.2.1
 
 ### Version 2.21 (released Mar 7, 2021)
-- Fixed ([JENKINS-44613](https://issues.jenkins-ci.org/browse/JENKINS-44613))
+- Fixed ([JENKINS-44613](https://github.com/jenkinsci/jclouds-plugin/issues/325))
 - Enhanced error handling: Cloud nodes that fail to connect are now deleted. The old behavior can be restored by setting errorRetentionTime to -1
 
 ### Version 2.20 (released May 8, 2020)
-- Fixed enabling/disabling of public IP assignment on GCE ([JENKINS-62199](https://issues.jenkins-ci.org/browse/JENKINS-62199))
+- Fixed enabling/disabling of public IP assignment on GCE ([JENKINS-62199](https://github.com/jenkinsci/jclouds-plugin/issues/339))
 
 ### Version 2.19 (released May 8, 2020)
 - broken. Do not use
@@ -102,7 +102,7 @@
 ### Version 2.18 (released April 25, 2020)
 - Fixed a security issue: jclouds-expire cli command did not check permissions.
 - Fixed race condition with OneOff slaves
-- Fixed cleanup of OneOff slaves ([JENKINS-61788](https://issues.jenkins-ci.org/browse/JENKINS-61788))
+- Fixed cleanup of OneOff slaves ([JENKINS-61788](https://github.com/jenkinsci/jclouds-plugin/issues/338))
 - New feature: Provisioning of JNLP parameters (urls and credentials).
 
 ### Version 2.17 (released December 16, 2019)
@@ -110,14 +110,14 @@
 
 ### Version 2.16 (released December 16, 2019)
 
--   Fixed subnet handling of aws-ec2 provider. Thanks to [Basil Peace](https://github.com/grv87). (Fixes [JENKINS-47301](https://issues.jenkins-ci.org/browse/JENKINS-47301))
--   Added support for GCP preemptible instances. Thanks to [Mathieu Tortuyaux](https://github.com/tormath1) (Fixes [JENKINS-44601](https://issues.jenkins-ci.org/browse/JENKINS-44601))
+-   Fixed subnet handling of aws-ec2 provider. Thanks to [Basil Peace](https://github.com/grv87). (Fixes [JENKINS-47301](https://github.com/jenkinsci/jclouds-plugin/issues/331))
+-   Added support for GCP preemptible instances. Thanks to [Mathieu Tortuyaux](https://github.com/tormath1) (Fixes [JENKINS-44601](https://github.com/jenkinsci/jclouds-plugin/issues/324))
 -   Added test case for cloud storage providers. Thanks to [Daniel Kutik](https://github.com/danielkutik)
 -   Convert JCloudsOneOffSlave to a SimpleBuildWrapper so that it may be used from Pipeline scripts. Thanks to [Carlos Tadeu Panato Junior](https://github.com/cpanato)
--   Switch labels from entry to checkbox. Thanks to [Josh Soref](https://github.com/jsoref) (Fixes [JENKINS-55787](https://issues.jenkins-ci.org/browse/JENKINS-55787))
+-   Switch labels from entry to checkbox. Thanks to [Josh Soref](https://github.com/jsoref) (Fixes [JENKINS-55787](https://github.com/jenkinsci/github-plugin/issues/665))
 -   Added jclouds-expire cli command
 -   Added support for new SSHLauncher API in ssh-slaves plugin > v1.29.4.
--   Upgraded to [jclouds-2.2.0](https://jclouds.apache.org/releasenotes/2.2.0/) (Fixes [JENKINS-60499](https://issues.jenkins-ci.org/browse/JENKINS-60499))
+-   Upgraded to [jclouds-2.2.0](https://jclouds.apache.org/releasenotes/2.2.0/) (Fixes [JENKINS-60499](https://github.com/jenkinsci/jclouds-plugin/issues/337))
 
 ### Version 2.15 (released August 6, 2019)
 
@@ -125,7 +125,7 @@
     (permission check).
     \[[Advisory](https://jenkins.io/security/advisory/2019-08-07/)\]
 -   Suppress binary userData in logs
-    ([JENKINS-41989](https://issues.jenkins-ci.org/browse/JENKINS-41989))
+    ([JENKINS-41989](https://github.com/jenkinsci/jclouds-plugin/issues/316))
 -   Improve help for userData
 -   Implement workaround for broken cloudbase-init mime handling
 -   Added support for cloud statistics plugin (now a mandatory
@@ -133,28 +133,28 @@
 -   Added packet provider (Thanks to Ignasi Barrera)
 -   Added profitbricks provider (thanks to Ali Bazlamit)
 -   Fixed GUI problem
-    ([JENKINS-48986](https://issues.jenkins-ci.org/browse/JENKINS-48986))
+    ([JENKINS-48986](https://github.com/jenkinsci/jenkins/issues/22516))
     (thanks to Tomasz Wojtun)
 -   Upgrade to jclouds-2.1.0, (Fixes
-    [JENKINS-42005](https://issues.jenkins-ci.org/browse/JENKINS-42005))
+    [JENKINS-42005](https://github.com/jenkinsci/jclouds-plugin/issues/317))
 -   Added support for OpenStack keystone-V3 authentication
 
 ### Version 2.14 (released February 14, 2017)
 
 -   Upgraded to config-file-provider-2.15.6
-    ([JENKINS-41078](https://issues.jenkins-ci.org/browse/JENKINS-41078))
+    ([JENKINS-41078](https://github.com/jenkinsci/config-file-provider-plugin/issues/524))
 
 ### Version 2.13 (released February 13, 2017)
 
 -   Fixed class loading problem with bouncycastle resulting in
     InvalidKeySpecException: key spec not recognised.
-    ([JENKINS-41186](https://issues.jenkins-ci.org/browse/JENKINS-41186))
+    ([JENKINS-41186](https://github.com/jenkinsci/jclouds-plugin/issues/315))
 
 ### Version 2.12 (released December 16, 2016)
 
 -   New template config option "Preferred Address" solves problem with
     multi-homed slaves.
-    ([JENKINS-40342](https://issues.jenkins-ci.org/browse/JENKINS-40342))
+    ([JENKINS-40342](https://github.com/jenkinsci/jclouds-plugin/issues/314))
 -   Use gzip compression of userData on supporting cloud providers;
     (currently: aws-ec2, openstack-nova and openstack-nova-ec2)
 
@@ -163,13 +163,13 @@
 -   Upgrade to jclouds-2.0 (Among many improvents, this adds official
     support for GCE (Google) and DigitalOcean2)
 -   Do not send null userData
-    ([JENKINS-21108](https://issues.jenkins-ci.org/browse/JENKINS-21108))
+    ([JENKINS-21108](https://github.com/jenkinsci/jclouds-plugin/issues/266))
 -   Generate artificial suffix for Instances on EC2
-    ([JENKINS-19935](https://issues.jenkins-ci.org/browse/JENKINS-19935))
+    ([JENKINS-19935](https://github.com/jenkinsci/jclouds-plugin/issues/258))
 -   Added missing license
-    ([JENKINS-40028](https://issues.jenkins-ci.org/browse/JENKINS-40028))
+    ([JENKINS-40028](https://github.com/jenkinsci/jclouds-plugin/issues/313))
 -   Now shows IP address on node details page
-    ([JENKINS-14398](https://issues.jenkins-ci.org/browse/JENKINS-14398))
+    ([JENKINS-14398](https://github.com/jenkinsci/jclouds-plugin/issues/238))
 -   Now uses the
     [config-file-provider-plugin](https://wiki.jenkins-ci.org/display/JENKINS/Config+File+Provider+Plugin)
     for initScripts and userData
@@ -183,17 +183,17 @@
 ### Version 2.10 (released November 18, 2016)
 
 -   Set Content-Length in blobstore requests
-    ([JENKINS-23049](https://issues.jenkins-ci.org/browse/JENKINS-23049))
+    ([JENKINS-23049](https://github.com/jenkinsci/jclouds-plugin/issues/278))
 -   Generally improved blobstore error handling.
 -   Blobstore publisher now can be further configured
-    ([JENKINS-22178](https://issues.jenkins-ci.org/browse/JENKINS-22178))
+    ([JENKINS-22178](https://github.com/jenkinsci/jclouds-plugin/issues/272))
 -   Added missing dependency on ssh-credential plugin
 -   Added config drive flag
-    ([JENKINS-23454](https://issues.jenkins-ci.org/browse/JENKINS-23454))
+    ([JENKINS-23454](https://github.com/jenkinsci/jclouds-plugin/issues/283))
 -   Improved deletion of expired slave nodes
-    ([JENKINS-27471](https://issues.jenkins-ci.org/browse/JENKINS-27471)
+    ([JENKINS-27471](https://github.com/jenkinsci/jclouds-plugin/issues/296)
     and
-    [JENKINS-28403](https://issues.jenkins-ci.org/browse/JENKINS-28403))
+    [JENKINS-28403](https://github.com/jenkinsci/jclouds-plugin/issues/297))
 -   Supplmental instances now properly use phone home feature
 -   Properly destroy stale instances after a forced reset/shutdown of
     jenkins
@@ -209,22 +209,22 @@
 -   Safer cleanup of expired slaves
 -   Added many missing help texts
 -   Fixed classloader isolation problem with jenkins 2.29
-    ([JENKINS-39505](https://issues.jenkins-ci.org/browse/JENKINS-39505))
+    ([JENKINS-39505](https://github.com/jenkinsci/jclouds-plugin/issues/312))
 -   Upgrade to ne credentials API
-    ([JENKINS-35560](https://issues.jenkins-ci.org/browse/JENKINS-35560))
+    ([JENKINS-35560](https://github.com/jenkinsci/jclouds-plugin/issues/311))
 -   Fixed reconnection to running slaves after jenkins restart
-    ([JENKINS-30556](https://issues.jenkins-ci.org/browse/JENKINS-30556))
+    ([JENKINS-30556](https://github.com/jenkinsci/jclouds-plugin/issues/304))
 -   Added workaround for image cache
-    ([JENKINS-28815](https://issues.jenkins-ci.org/browse/JENKINS-28815))
+    ([JENKINS-28815](https://github.com/jenkinsci/jclouds-plugin/issues/300))
 -   Fixed NPE when setting retention time
-    ([JENKINS-29136](https://issues.jenkins-ci.org/browse/JENKINS-29136))
+    ([JENKINS-29136](https://github.com/jenkinsci/jclouds-plugin/issues/301))
 -   Fixed floating ip bug on openstack
-    ([JENKINS-26083](https://issues.jenkins-ci.org/browse/JENKINS-26083))
+    ([JENKINS-26083](https://github.com/jenkinsci/jclouds-plugin/issues/294))
 -   Fixed scheduling of matrix jobs and added ability to configure node
     usage mode
-    ([JENKINS-25865](https://issues.jenkins-ci.org/browse/JENKINS-25865))
+    ([JENKINS-25865](https://github.com/jenkinsci/jclouds-plugin/issues/292))
 -   Fixed handling of OpenStack security groups
-    ([JENKINS-22587](https://issues.jenkins-ci.org/browse/JENKINS-22587))
+    ([JENKINS-22587](https://github.com/jenkinsci/jclouds-plugin/issues/275))
 -   Added validation of various number fields
 
 ### Version 2.8.1-1 (released December 2, 2015)
@@ -254,14 +254,14 @@
 
 -   Bump up jclouds to 1.6.2-incubating.
 -   Allow the user to not allocate a public IP address on CloudStack.
-    ([JENKINS-18461](https://issues.jenkins-ci.org/browse/JENKINS-18461))
+    ([JENKINS-18461](https://github.com/jenkinsci/jclouds-plugin/issues/254))
 -   Various OpenStack fixes
 -   Add support for user data and persisting credentials.
 -   Various blobstore improvements
 -   Don't print auth stack trace
-    ([JENKINS-16632](https://issues.jenkins-ci.org/browse/JENKINS-16632))
+    ([JENKINS-16632](https://github.com/jenkinsci/jclouds-plugin/issues/249))
 -   Add forcible synchronized serial delay option
-    ([JENKINS-15970](https://issues.jenkins-ci.org/browse/JENKINS-15970))
+    ([JENKINS-15970](https://github.com/jenkinsci/jclouds-plugin/issues/246))
 
 ### Version 2.3 (released August 31, 2012)
 
@@ -275,7 +275,7 @@
 
 -   Bump up jclouds to 1.5.0-beta.7.
 -   Use Remote FS Root for Jenkins user home.
-    ([JENKINS-14396](https://issues.jenkins-ci.org/browse/JENKINS-14396))
+    ([JENKINS-14396](https://github.com/jenkinsci/jclouds-plugin/issues/236))
 
 ### Version 2.2.1 (released July 11, 2012)
 
