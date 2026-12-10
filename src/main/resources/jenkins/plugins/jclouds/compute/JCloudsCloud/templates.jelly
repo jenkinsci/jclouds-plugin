@@ -45,21 +45,21 @@
                     </td>
                     <td>
                       <input type="hidden" name="name" value="${tpl.name}" />
-                      <a href="${it.getCloudUrl(request2,app,cloud)}template/${tpl.name}" class="jenkins-table__button">${tpl.name}</a>
+                      <a href="${it.getCloudUrl(request2,app,cloud)}template/${tpl.name}">${tpl.name}</a>
                     </td>
                     <td>
                       ${tpl.getShortDescription()}
                     </td>
                     <td class="jenkins-table__cell--tight">
                       <div class="jenkins-table__cell__button-wrapper">
-                        <a href="${it.getCloudUrl(request2,app,cloud)}template/${tpl.name}" class="jenkins-table__button">
+                        <a href="${it.getCloudUrl(request2,app,cloud)}template/${tpl.name}" class="jenkins-button jenkins-button--tertiary">
                           <l:icon src="symbol-settings"/>
                         </a>
                       </div>
                     </td>
                     <td class="jenkins-table__cell--tight">
                       <div class="jenkins-table__cell__button-wrapper">
-                        <l:confirmationLink class="jenkins-table__button jenkins-!-destructive-color"
+                        <l:confirmationLink class="jenkins-button jenkins-button--tertiary jenkins-!-destructive-color"
                           href="${it.getCloudUrl(request2,app,cloud)}template/${tpl.name}/doDelete"
                           message="${%delete.template(tpl.name)}"
                           destructive="true"
