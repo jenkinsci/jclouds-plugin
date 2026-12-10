@@ -76,13 +76,5 @@ public class UserDataBoothook extends Config {
         public UserDataBoothook newConfig(final String id) {
             return new UserDataBoothook(id, DEFAULT_NAME, "", DEFAULT_CONTENT);
         }
-
-        /**
-         * used for data migration only (config-file-provider prior 1.15)
-         */
-        @Override
-        public UserDataBoothook convert(Config config) {
-            return new UserDataBoothook(config.id, config.name, config.comment, config.content);
-        }
     }
 }

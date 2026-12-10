@@ -199,6 +199,8 @@ class JCloudsSlaveTemplateTest {
         HtmlButton cancel = dlg.querySelector("button.jenkins-button[data-id='cancel']");
         assertThat(cancel, notNullValue());
         cancel.fireEvent("click");
+        // Jenkins removes the dialog on "animationend", which HtmlUnit never fires
+        dlg.fireEvent("animationend");
         dlg = p.querySelector("dialog.jenkins-dialog");
         assertThat(dlg, nullValue());
         // After cancel, template should still exist
@@ -210,7 +212,12 @@ class JCloudsSlaveTemplateTest {
         HtmlButton ok = dlg.querySelector("button.jenkins-button[data-id='ok']");
         assertThat(ok, notNullValue());
         ok.fireEvent("click");
-        dlg = p.querySelector("dialog.jenkins-dialog");
+        // Jenkins removes the dialog on "animationend", which HtmlUnit never fires
+        dlg.fireEvent("animationend");
+        // OK posts the delete and loads a new page, so check the page now shown
+        p.getWebClient().waitForBackgroundJavaScript(2000);
+        HtmlPage after = (HtmlPage) p.getEnclosingWindow().getEnclosedPage();
+        dlg = after.querySelector("dialog.jenkins-dialog");
         assertThat(dlg, nullValue());
         // After ok, template should be gone
         assertThat(cloud.getTemplates(), hasSize(0));

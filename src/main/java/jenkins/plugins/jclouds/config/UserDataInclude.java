@@ -80,13 +80,5 @@ public class UserDataInclude extends Config {
         public UserDataInclude newConfig(final String id) {
             return new UserDataInclude(id, DEFAULT_NAME, "", DEFAULT_CONTENT);
         }
-
-        /**
-         * used for data migration only (config-file-provider prior 1.15)
-         */
-        @Override
-        public UserDataInclude convert(Config config) {
-            return new UserDataInclude(config.id, config.name, config.comment, config.content);
-        }
     }
 }

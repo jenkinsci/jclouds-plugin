@@ -92,13 +92,5 @@ public class UserDataPartHandler extends Config {
         public UserDataPartHandler newConfig(final String id) {
             return new UserDataPartHandler(id, DEFAULT_NAME, "", DEFAULT_CONTENT);
         }
-
-        /**
-         * used for data migration only (config-file-provider prior 1.15)
-         */
-        @Override
-        public UserDataPartHandler convert(Config config) {
-            return new UserDataPartHandler(config.id, config.name, config.comment, config.content);
-        }
     }
 }

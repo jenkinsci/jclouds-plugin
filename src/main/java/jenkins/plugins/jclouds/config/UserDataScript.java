@@ -75,13 +75,5 @@ public class UserDataScript extends Config {
         public UserDataScript newConfig(final String id) {
             return new UserDataScript(id, DEFAULT_NAME, "", DEFAULT_CONTENT);
         }
-
-        /**
-         * used for data migration only (config-file-provider prior 1.15)
-         */
-        @Override
-        public UserDataScript convert(Config config) {
-            return new UserDataScript(config.id, config.name, config.comment, config.content);
-        }
     }
 }

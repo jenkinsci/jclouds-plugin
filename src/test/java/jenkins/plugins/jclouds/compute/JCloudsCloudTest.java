@@ -207,7 +207,7 @@ class JCloudsCloudTest {
         List<HtmlDivision> notice = p.getByXPath("//div[contains(@class, 'jenkins-!-padding-bottom-3')]");
         assertThat(notice, hasSize(1));
         assertThat(notice.get(0).getTextContent(), equalTo("No agent template added yet."));
-        HtmlAnchor a = p.querySelector("a.jenkins-button");
+        HtmlAnchor a = p.querySelector("a.jenkins-button[name='newTemplate']");
         assertThat(a, notNullValue());
         assertThat(a.getHrefAttribute(), equalTo("new"));
     }
@@ -220,7 +220,7 @@ class JCloudsCloudTest {
         HtmlPage p = j.createWebClient().goTo("manage/cloud/foo/templates");
         List<HtmlDivision> notice = p.getByXPath("//div[contains(@class, 'jenkins-!-padding-bottom-3')]");
         assertThat(notice, hasSize(0));
-        HtmlAnchor a = p.querySelector("a.jenkins-button");
+        HtmlAnchor a = p.querySelector("a.jenkins-button[name='newTemplate']");
         assertThat(a, notNullValue());
         assertThat(a.getHrefAttribute(), equalTo("new"));
         HtmlParagraph description = p.querySelector("p.description");

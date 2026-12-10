@@ -26,8 +26,8 @@ import com.thoughtworks.xstream.converters.UnmarshallingContext;
 import hudson.Extension;
 import hudson.FilePath;
 import hudson.Util;
-import hudson.model.AbstractDescribableImpl;
 import hudson.model.Computer;
+import hudson.model.Describable;
 import hudson.model.Descriptor;
 import hudson.model.ItemGroup;
 import hudson.security.ACL;
@@ -69,7 +69,7 @@ import org.kohsuke.stapler.verb.POST;
  *
  * @author Vijay Kiran
  */
-public class BlobStoreProfile extends AbstractDescribableImpl<BlobStoreProfile> {
+public class BlobStoreProfile implements Describable<BlobStoreProfile> {
 
     private static final Logger LOGGER = Logger.getLogger(BlobStoreProfile.class.getName());
 
