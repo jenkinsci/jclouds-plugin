@@ -44,7 +44,6 @@ import org.apache.commons.codec.binary.Base64;
 import org.jclouds.compute.ComputeService;
 import org.jclouds.compute.domain.NodeMetadata;
 import org.jclouds.domain.LoginCredentials;
-import org.jenkinsci.plugins.cloudstats.CloudStatistics;
 import org.jenkinsci.plugins.cloudstats.ProvisioningActivity;
 import org.jenkinsci.plugins.cloudstats.TrackedItem;
 import org.kohsuke.stapler.DataBoundConstructor;
@@ -532,10 +531,9 @@ public class JCloudsSlave extends AbstractCloudSlave implements TrackedItem {
         } else {
             LOGGER.info("Node " + getNodeName() + " is already terminated.");
         }
-        ProvisioningActivity activity = CloudStatistics.get().getActivityFor(this);
-        if (activity != null) {
-            activity.enterIfNotAlready(ProvisioningActivity.Phase.COMPLETED);
-        }
+        // The provisioning activity is completed by cloud-stats itself when the node is
+        // removed from Jenkins (SlaveCompletionDetector.onDeleted), which also archives
+        // and persists it. Entering COMPLETED here would bypass both.
     }
 
     public void waitForPhoneHome(PrintStream logger) throws InterruptedException {
