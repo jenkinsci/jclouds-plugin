@@ -105,6 +105,7 @@ import org.jclouds.location.reference.LocationConstants;
 import org.jclouds.logging.jdk.config.JDKLoggingModule;
 import org.jclouds.providers.Providers;
 import org.jclouds.sshj.config.SshjSshClientModule;
+import org.jenkinsci.plugins.cloudstats.CloudStatistics;
 import org.jenkinsci.plugins.cloudstats.ProvisioningActivity;
 import org.jenkinsci.plugins.cloudstats.TrackedPlannedNode;
 import org.kohsuke.accmod.Restricted;
@@ -852,6 +853,10 @@ public class JCloudsCloud extends Cloud {
 
     /**
      * Provisions a new node from supplied template.
+     * <p>
+     * This runs outside of {@link hudson.slaves.NodeProvisioner}, so the provisioning
+     * activity must be reported to the cloud-stats plugin explicitly. Otherwise, every
+     * later lifecycle event of the node logs "No activity tracked for ...".
      *
      * @param t The template to be used.
      */
@@ -859,7 +864,17 @@ public class JCloudsCloud extends Cloud {
         final StringWriter sw = new StringWriter();
         final StreamTaskListener listener = new StreamTaskListener(sw);
         final ProvisioningActivity.Id provisioningId = new ProvisioningActivity.Id(this.name, t.name);
-        JCloudsSlave node = t.provisionSlave(listener, provisioningId);
+        final CloudStatistics.ProvisioningListener stats = CloudStatistics.ProvisioningListener.get();
+        stats.onStarted(provisioningId);
+        final JCloudsSlave node;
+        try {
+            node = t.provisionSlave(listener, provisioningId);
+        } catch (IOException | RuntimeException e) {
+            stats.onFailure(provisioningId, e);
+            throw e;
+        }
+        // cloud-stats expects onComplete before the node is added to Jenkins
+        stats.onComplete(provisioningId, node);
         Jenkins.get().addNode(node);
         return node;
     }
