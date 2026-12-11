@@ -1,9 +1,9 @@
 ## Changelog
 
-### Version 2.46 (unreleased)
+### Version 2.46 (Dec 11, 2026)
 - Raised minimum requirements to Jenkins 2.568.3 and Java 21
 - Use jenkins-button for the cloud template settings and delete buttons (#354 - Thanks to Jan Faracik)
-- Track manually provisioned nodes in cloud-stats (#356)
+- Track manually provisioned nodes in cloud-stats ([#356](https://github.com/jenkinsci/jclouds-plugin/pull/356))
 ### Version 2.45 (Apr 18, 2026)
 - Fixed compatibility with jenkins > 2.541.3 ([#224](https://github.com/jenkinsci/jclouds-plugin/pull/224))
 ### Version 2.44 (Mar 05, 2026)
