@@ -35,6 +35,7 @@ import com.cloudbees.plugins.credentials.impl.UsernamePasswordCredentialsImpl;
 import com.google.common.base.Optional;
 import com.google.common.base.Predicate;
 import com.google.common.base.Supplier;
+import com.google.common.base.Throwables;
 import com.google.common.collect.ImmutableMap;
 import com.trilead.ssh2.Connection;
 import edazdarevic.commons.net.CIDRUtils;
@@ -71,6 +72,7 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Random;
 import java.util.Set;
@@ -86,7 +88,6 @@ import org.apache.commons.codec.binary.Base64;
 import org.jclouds.aws.ec2.compute.AWSEC2TemplateOptions;
 import org.jclouds.cloudstack.compute.options.CloudStackTemplateOptions;
 import org.jclouds.compute.RunNodesException;
-import org.jclouds.compute.domain.Image;
 import org.jclouds.compute.domain.NodeMetadata;
 import org.jclouds.compute.domain.OsFamily;
 import org.jclouds.compute.domain.Template;
@@ -481,28 +482,10 @@ public class JCloudsSlaveTemplate implements Describable<JCloudsSlaveTemplate>, 
                 templateBuilder.imageId(imageId);
             } else if (!isNullOrEmpty(imageNameRegex)) {
                 if (brokenImageCacheHasThrown) {
-                    LOGGER.info("Resolving image name regex " + imageNameRegex);
-                    // We do NOT use templateBuilder.imageNameMatches(imageNameRegex),
-                    // because the corresponding image id gets cached for a LOOONG time
-                    // and we do not want that. Therefore we always search for images
-                    // ourselves and then use the Id of a found image. To work around
-                    // caching, we need to do this using a freshly instantiated
-                    // ComputeService.
-                    // See: https://issues.apache.org/jira/browse/JCLOUDS-570
-                    // and: https://issues.apache.org/jira/browse/JCLOUDS-512
-                    // for some insight.
-                    boolean foundAny = true;
-                    for (Image i : getCloud().newCompute().listImages()) {
-                        if (i.getName().matches(imageNameRegex)) {
-                            LOGGER.info("Setting image id to " + i.getId());
-                            templateBuilder.imageId(i.getId());
-                            foundAny = true;
-                            break;
-                        }
-                    }
-                    if (!foundAny) {
-                        throw new RuntimeException("No matching image available");
-                    }
+                    // The cached image list is stale (e.g. the image was replaced and got
+                    // a new id). Reload jclouds' image cache and resolve the regex again.
+                    LOGGER.info("Reloading image cache and resolving image name regex " + imageNameRegex);
+                    templateBuilder.forceCacheReload().imageNameMatches(imageNameRegex);
                 } else {
                     LOGGER.info("Setting image name regex to " + imageNameRegex);
                     templateBuilder.imageNameMatches(imageNameRegex);
@@ -530,6 +513,21 @@ public class JCloudsSlaveTemplate implements Describable<JCloudsSlaveTemplate>, 
             }
 
             Template template = templateBuilder.build();
+            if (isNullOrEmpty(imageId) && !isNullOrEmpty(imageNameRegex) && !brokenImageCacheHasThrown) {
+                // The image cache may still hold an image that has been replaced
+                // (same name, new id). Check with the provider directly, so we do not
+                // send a create request that is bound to fail.
+                String cachedImageId = template.getImage().getId();
+                if (null == getCloud().getCompute().getImage(cachedImageId)) {
+                    LOGGER.info("Cached image " + cachedImageId
+                            + " no longer exists, reloading image cache and resolving image name regex "
+                            + imageNameRegex);
+                    template = templateBuilder
+                            .forceCacheReload()
+                            .imageNameMatches(imageNameRegex)
+                            .build();
+                }
+            }
             TemplateOptions options = template.getOptions();
 
             if (!isNullOrEmpty(networks)) {
@@ -724,7 +722,7 @@ public class JCloudsSlaveTemplate implements Describable<JCloudsSlaveTemplate>, 
                 if (!(isNullOrEmpty(imageNameRegex) || brokenImageCacheHasThrown)) {
                     Map<?, ? extends Throwable> xmap = e.getExecutionErrors();
                     for (Throwable t : xmap.values()) {
-                        if (t.getMessage().contains("Image")) {
+                        if (mentionsImage(t)) {
                             LOGGER.fine("Exception message MATCHED: '" + t.getMessage() + "'");
                             brokenImageCacheHasThrown = true;
                             throwNow = false;
@@ -742,6 +740,20 @@ public class JCloudsSlaveTemplate implements Describable<JCloudsSlaveTemplate>, 
 
         // Check if nodeMetadata is null and throw
         return nmd;
+    }
+
+    /**
+     * Checks whether a node creation error refers to the image, e.g. Nova's
+     * "Can not find requested image" after the image was replaced.
+     */
+    private static boolean mentionsImage(Throwable t) {
+        for (Throwable c : Throwables.getCausalChain(t)) {
+            String msg = c.getMessage();
+            if (msg != null && msg.toLowerCase(Locale.ROOT).contains("image")) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private void destroyBadNodes(RunNodesException e) {
