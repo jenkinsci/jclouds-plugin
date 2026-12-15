@@ -1,5 +1,8 @@
 ## Changelog
 
+### Version 2.47 (unreleased)
+- Bump jclouds to 2.7.7 (fixing a XXE vulnerability)
+- Handle replaced images without failing node creation
 ### Version 2.46 (Dec 11, 2026)
 - Raised minimum requirements to Jenkins 2.568.3 and Java 21
 - Use jenkins-button for the cloud template settings and delete buttons (#354 - Thanks to Jan Faracik)
