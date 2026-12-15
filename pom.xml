@@ -114,6 +114,12 @@ limitations under the License.
         <scope>import</scope>
         <type>pom</type>
       </dependency>
+      <!-- jclouds requires 2.0.1.MR, the Jenkins BOM manages 2.0.1 -->
+      <dependency>
+        <groupId>jakarta.inject</groupId>
+        <artifactId>jakarta.inject-api</artifactId>
+        <version>2.0.1.MR</version>
+      </dependency>
       <!-- OkHttp, Okio and the Kotlin stdlib come from the okhttp-api plugin -->
       <dependency>
         <groupId>com.github.felfert.jclouds.driver</groupId>
