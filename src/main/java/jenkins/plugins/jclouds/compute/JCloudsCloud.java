@@ -67,6 +67,7 @@ import java.util.Arrays;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Properties;
@@ -76,6 +77,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.ExecutionException;
+import java.util.concurrent.Future;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.logging.Level;
 import java.util.logging.Logger;
@@ -145,6 +147,8 @@ public class JCloudsCloud extends Cloud {
     private final transient String publicKey; // NOPMD - unused private member
 
     private transient AtomicInteger pendingNodes;
+    /** Nodes currently being provisioned, per template name. */
+    private transient ConcurrentHashMap<String, AtomicInteger> pendingNodesByTemplate;
 
     public final String endPointUrl;
     public final String profile;
@@ -459,6 +463,64 @@ public class JCloudsCloud extends Cloud {
         }
     }
 
+    /**
+     * @param tpl A template of this cloud.
+     * @return The counter of nodes currently being provisioned from {@code tpl}.
+     */
+    private AtomicInteger pendingNodesFor(final JCloudsSlaveTemplate tpl) {
+        return pendingNodesByTemplate.computeIfAbsent(tpl.name, k -> new AtomicInteger(0));
+    }
+
+    /**
+     * Finds the first template matching a label, which has not reached its own instance cap.
+     *
+     * @param label The label to be matched.
+     * @param running Number of running nodes per template name.
+     * @return The template or {@code null} if no matching template has capacity left.
+     */
+    private JCloudsSlaveTemplate getTemplateWithCapacity(final Label label, final Map<String, Integer> running) {
+        for (JCloudsSlaveTemplate t : templates) {
+            if (label == null || label.matches(t.getLabelSet())) {
+                final int count =
+                        running.getOrDefault(t.name, 0) + pendingNodesFor(t).intValue();
+                if (t.hasCapacity(count)) {
+                    return t;
+                }
+            }
+        }
+        return null;
+    }
+
+    /** Result of {@link #checkCapacity}. */
+    public enum Capacity {
+        /** Another node can be provisioned. */
+        OK,
+        /** The instance cap of the cloud is reached. */
+        CLOUD_CAP_REACHED,
+        /** The instance cap of the template is reached. */
+        TEMPLATE_CAP_REACHED
+    }
+
+    /**
+     * Checks, whether another node can be provisioned from a template right now.
+     *
+     * @param tpl A template of this cloud.
+     * @return {@link Capacity#OK} if a node can be provisioned, otherwise which cap is reached.
+     */
+    public Capacity checkCapacity(final JCloudsSlaveTemplate tpl) {
+        initPendingNodes();
+        final Map<String, Integer> running = getRunningNodesCountByTemplate();
+        final int total = running.values().stream().mapToInt(Integer::intValue).sum();
+        if (total + pendingNodes.intValue() >= instanceCap) {
+            return Capacity.CLOUD_CAP_REACHED;
+        }
+        if (!tpl.hasCapacity(
+                running.getOrDefault(tpl.name, 0) + pendingNodesFor(tpl).intValue())) {
+            return Capacity.TEMPLATE_CAP_REACHED;
+        }
+        return Capacity.OK;
+    }
+
     @DataBoundConstructor
     public JCloudsCloud(
             final String profile,
@@ -499,6 +561,9 @@ public class JCloudsCloud extends Cloud {
     }
 
     protected Object readResolve() {
+        if (null == pendingNodesByTemplate) {
+            pendingNodesByTemplate = new ConcurrentHashMap<>();
+        }
         for (JCloudsSlaveTemplate tpl : templates) {
             tpl.setCloud(this);
         }
@@ -657,45 +722,69 @@ public class JCloudsCloud extends Cloud {
     @Override
     public Collection<NodeProvisioner.PlannedNode> provision(Cloud.CloudState state, int excessWorkload) {
         final Label label = state.getLabel();
-        final JCloudsSlaveTemplate tpl = getTemplate(label);
         List<PlannedNode> plannedNodeList = new ArrayList<PlannedNode>();
+        Map<String, Integer> running = null;
+        int runningTotal = 0;
 
         while (excessWorkload > 0
                 && !Jenkins.get().isQuietingDown()
                 && !Jenkins.get().isTerminating()) {
 
             initPendingNodes();
-            if ((getRunningNodesCount() + plannedNodeList.size() + pendingNodes.intValue()) >= instanceCap) {
+            if (null == running) {
+                running = getRunningNodesCountByTemplate();
+                runningTotal =
+                        running.values().stream().mapToInt(Integer::intValue).sum();
+            }
+            // Planned nodes are counted as pending from now on until their provisioning is finished.
+            if ((runningTotal + pendingNodes.intValue()) >= instanceCap) {
                 LOGGER.info(String.format(
                         "Instance cap of %s reached while adding capacity for label %s",
                         getName(), (label != null) ? label.toString() : "null"));
                 break; // maxed out
             }
+            final JCloudsSlaveTemplate tpl = getTemplateWithCapacity(label, running);
+            if (null == tpl) {
+                LOGGER.info(String.format(
+                        "Instance cap of all templates in %s reached while adding capacity for label %s",
+                        getName(), (label != null) ? label.toString() : "null"));
+                break; // all matching templates maxed out
+            }
+            final AtomicInteger pendingForTemplate = pendingNodesFor(tpl);
+            pendingNodes.incrementAndGet();
+            pendingForTemplate.incrementAndGet();
 
             final ProvisioningActivity.Id provisioningId = new ProvisioningActivity.Id(this.name, tpl.name);
 
-            plannedNodeList.add(new TrackedPlannedNode(
-                    provisioningId, tpl.getNumExecutors(), Computer.threadPoolForRemoting.submit(new Callable<Node>() {
-                        public Node call() throws Exception {
-                            // TODO: record the output somewhere
-                            JCloudsSlave jcloudsSlave;
-                            pendingNodes.incrementAndGet();
-                            try {
-                                jcloudsSlave = tpl.provisionSlave(StreamTaskListener.fromStdout(), provisioningId);
-                            } finally {
-                                pendingNodes.decrementAndGet();
-                            }
-                            Jenkins.get().addNode(jcloudsSlave);
-
-                            /* Cloud instances may have a long init script. If we declare the provisioning complete by returning
-                            without the connect operation, NodeProvisioner may decide that it still wants one more instance,
-                            because it sees that (1) all the slaves are offline (because it's still being launched) and (2)
-                            there's no capacity provisioned yet. Deferring the completion of provisioning until the launch goes
-                            successful prevents this problem.  */
-                            ensureLaunched(jcloudsSlave);
-                            return jcloudsSlave;
+            final Future<Node> future;
+            try {
+                future = Computer.threadPoolForRemoting.submit(new Callable<Node>() {
+                    public Node call() throws Exception {
+                        // TODO: record the output somewhere
+                        JCloudsSlave jcloudsSlave;
+                        try {
+                            jcloudsSlave = tpl.provisionSlave(StreamTaskListener.fromStdout(), provisioningId);
+                        } finally {
+                            pendingForTemplate.decrementAndGet();
+                            pendingNodes.decrementAndGet();
                         }
-                    })));
+                        Jenkins.get().addNode(jcloudsSlave);
+
+                        /* Cloud instances may have a long init script. If we declare the provisioning complete by returning
+                        without the connect operation, NodeProvisioner may decide that it still wants one more instance,
+                        because it sees that (1) all the slaves are offline (because it's still being launched) and (2)
+                        there's no capacity provisioned yet. Deferring the completion of provisioning until the launch goes
+                        successful prevents this problem.  */
+                        ensureLaunched(jcloudsSlave);
+                        return jcloudsSlave;
+                    }
+                });
+            } catch (RuntimeException e) {
+                pendingForTemplate.decrementAndGet();
+                pendingNodes.decrementAndGet();
+                throw e;
+            }
+            plannedNodeList.add(new TrackedPlannedNode(provisioningId, tpl.getNumExecutors(), future));
             excessWorkload -= tpl.getNumExecutors();
         }
         return plannedNodeList;
@@ -903,17 +992,22 @@ public class JCloudsCloud extends Cloud {
             return;
         }
 
-        initPendingNodes();
-        if (getRunningNodesCount() + pendingNodes.intValue() < instanceCap) {
+        final Capacity capacity = checkCapacity(t);
+        if (capacity == Capacity.OK) {
+            final AtomicInteger pendingForTemplate = pendingNodesFor(t);
             try {
                 pendingNodes.incrementAndGet();
+                pendingForTemplate.incrementAndGet();
                 JCloudsSlave node = doProvisionFromTemplate(t);
                 rsp.sendRedirect2(req.getContextPath() + "/computer/" + node.getNodeName());
             } finally {
+                pendingForTemplate.decrementAndGet();
                 pendingNodes.decrementAndGet();
             }
-        } else {
+        } else if (capacity == Capacity.CLOUD_CAP_REACHED) {
             sendError(String.format("Instance cap of %s reached", getName()), req, rsp);
+        } else {
+            sendError(String.format("Instance cap of template %s in %s reached", t.name, getName()), req, rsp);
         }
     }
 
@@ -922,7 +1016,18 @@ public class JCloudsCloud extends Cloud {
      * @return number of running nodes.
      */
     public int getRunningNodesCount() {
-        int nodeCount = 0;
+        return getRunningNodesCountByTemplate().values().stream()
+                .mapToInt(Integer::intValue)
+                .sum();
+    }
+
+    /**
+     * Determine how many nodes are currently running for each template of this cloud.
+     * Uses a single query of the cloud provider.
+     * @return number of running nodes per template name. Templates without running nodes are missing.
+     */
+    public Map<String, Integer> getRunningNodesCountByTemplate() {
+        final Map<String, Integer> ret = new HashMap<>();
 
         for (ComputeMetadata cm : getCompute().listNodes()) {
             if (NodeMetadata.class.isInstance(cm)) {
@@ -932,11 +1037,11 @@ public class JCloudsCloud extends Cloud {
                 if (getTemplate(nodeGroup) != null
                         && !nm.getStatus().equals(NodeMetadata.Status.SUSPENDED)
                         && !nm.getStatus().equals(NodeMetadata.Status.TERMINATED)) {
-                    nodeCount++;
+                    ret.merge(nodeGroup, 1, Integer::sum);
                 }
             }
         }
-        return nodeCount;
+        return ret;
     }
 
     void registerPhoneHomeMonitor(final PhoneHomeMonitor monitor) {

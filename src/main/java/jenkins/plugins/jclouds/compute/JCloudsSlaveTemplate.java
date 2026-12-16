@@ -106,6 +106,7 @@ import org.jclouds.scriptbuilder.statements.login.AdminAccess;
 import org.jenkinsci.plugins.cloudstats.ProvisioningActivity;
 import org.kohsuke.stapler.AncestorInPath;
 import org.kohsuke.stapler.DataBoundConstructor;
+import org.kohsuke.stapler.DataBoundSetter;
 import org.kohsuke.stapler.HttpRedirect;
 import org.kohsuke.stapler.HttpResponse;
 import org.kohsuke.stapler.QueryParameter;
@@ -158,6 +159,9 @@ public class JCloudsSlaveTemplate implements Describable<JCloudsSlaveTemplate>, 
     public final boolean installPrivateKey;
     public final Integer overrideRetentionTime;
     public final int spoolDelayMs;
+    /** Maximum number of running instances of this template; 0 means only the cloud's cap applies. */
+    private int instanceCap;
+
     private transient Object delayLockObject = new Object();
     /** @deprecated Not used anymore, but retained for backward compatibility during deserialization. */
     @Deprecated
@@ -374,6 +378,31 @@ public class JCloudsSlaveTemplate implements Describable<JCloudsSlaveTemplate>, 
 
     public int getNumExecutors() {
         return numExecutors;
+    }
+
+    /**
+     * @return The maximum number of running instances of this template, or 0 if only the
+     * instance cap of the cloud applies.
+     */
+    public int getInstanceCap() {
+        return instanceCap;
+    }
+
+    /**
+     * @param instanceCap The maximum number of running instances of this template.
+     *                    0 or less means that only the instance cap of the cloud applies.
+     */
+    @DataBoundSetter
+    public void setInstanceCap(int instanceCap) {
+        this.instanceCap = Math.max(0, instanceCap);
+    }
+
+    /**
+     * @param running The number of running and pending instances of this template.
+     * @return {@code true} if another instance of this template may be started.
+     */
+    boolean hasCapacity(int running) {
+        return instanceCap <= 0 || running < instanceCap;
     }
 
     public String getFsRoot() {

@@ -75,7 +75,8 @@ public class JCloudsProvisionCommand extends CLICommand {
             c = tpl.getCloud();
         }
         c.checkPermission(Cloud.PROVISION);
-        if (c.getRunningNodesCount() < c.instanceCap) {
+        final JCloudsCloud.Capacity capacity = c.checkCapacity(tpl);
+        if (capacity == JCloudsCloud.Capacity.OK) {
             final JCloudsSlave s = c.doProvisionFromTemplate(tpl);
             final NodeMetadata nmd = s.getNodeMetaData();
             final Set<String> a = new HashSet<>();
@@ -98,8 +99,10 @@ public class JCloudsProvisionCommand extends CLICommand {
                     }
                     break;
             }
+        } else if (capacity == JCloudsCloud.Capacity.CLOUD_CAP_REACHED) {
+            throw new CmdLineException(null, CliMessages.INSTANCE_CAP_REACHED, c.name, tmpl);
         } else {
-            throw new CmdLineException(null, CliMessages.INSTANCE_CAP_REACHED, profile, tmpl);
+            throw new CmdLineException(null, CliMessages.TEMPLATE_INSTANCE_CAP_REACHED, c.name, tmpl);
         }
         return 0;
     }
