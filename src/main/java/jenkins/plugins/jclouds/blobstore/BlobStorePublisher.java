@@ -167,8 +167,21 @@ public class BlobStorePublisher extends Recorder implements Describable<Publishe
                             build.setResult(Result.FAILURE);
                         }
                     }
+                    final String xPrefix =
+                            BlobStorePaths.normalizePrefix(Util.replaceMacro(bse.getRemovePrefix(), envVars));
+                    if (null != xPrefix && !bse.keepHierarchy) {
+                        log(listener, "Ignoring prefix to remove, because \"Keep hierarchy\" is not enabled");
+                    }
                     for (FilePath src : paths) {
-                        String xPath = getDestinationPath(bse.path, bse.keepHierarchy, wsPath, src, envVars);
+                        String xPath;
+                        try {
+                            xPath = BlobStorePaths.getDestinationPath(
+                                    bse.path, bse.keepHierarchy, xPrefix, wsPath, src, envVars);
+                        } catch (IllegalArgumentException e) {
+                            log(listener, e.getMessage());
+                            build.setResult(Result.FAILURE);
+                            continue;
+                        }
                         log(
                                 listener,
                                 String.format(
@@ -194,47 +207,6 @@ public class BlobStorePublisher extends Recorder implements Describable<Publishe
         }
 
         return true;
-    }
-
-    private String getDestinationPath(
-            String path, boolean appendFilePath, String wsPath, FilePath file, Map<String, String> envVars) {
-        String resultPath;
-        String expandedPath = "";
-        String relativeFilePath = "";
-        FilePath parent = file.getParent();
-        if (parent == null) {
-            throw new IllegalStateException("No parent directory to workspace, "
-                    + "normally occurs if the workspace is set to the root of the file system, don't do this...");
-        }
-        String fileFullPath = parent.getRemote();
-        if (path != null && !path.equals("")) {
-            expandedPath = Util.replaceMacro(path, envVars);
-            if (expandedPath.endsWith("/")) {
-                expandedPath = expandedPath.substring(0, expandedPath.length() - 1);
-            }
-        }
-        if (appendFilePath && fileFullPath.startsWith(wsPath)) {
-            // Determine relative path to file relative to the workspace.
-            relativeFilePath = fileFullPath.substring(wsPath.length());
-            if (relativeFilePath.startsWith("/")) {
-                relativeFilePath = relativeFilePath.substring(1);
-            }
-        }
-        if (!expandedPath.equals("") && !relativeFilePath.equals("")) {
-            resultPath = expandedPath + "/" + relativeFilePath;
-        } else {
-            resultPath = expandedPath + relativeFilePath;
-        }
-
-        // Strip leading and trailing slashes to play nice with object stores.
-        if (resultPath.startsWith("/")) {
-            resultPath = resultPath.substring(1);
-        }
-        if (resultPath.endsWith("/")) {
-            resultPath = resultPath.substring(0, resultPath.length() - 1);
-        }
-        // Eliminate double slashes /./ and /../ for the same reason.
-        return resultPath.replaceAll("//+", "/").replaceAll("/\\.+/", "/");
     }
 
     /**
