@@ -238,11 +238,14 @@ public class BlobStorePublisher extends Recorder implements Describable<Publishe
     }
 
     /**
-     * @return BuildStepMonitor.STEP
-     * @see BuildStepMonitor#STEP
+     * Uploading does not depend on the outcome of previous builds, so concurrent builds
+     * must not wait for each other here (JENKINS-46001).
+     *
+     * @return BuildStepMonitor.NONE
+     * @see BuildStepMonitor#NONE
      */
     public BuildStepMonitor getRequiredMonitorService() {
-        return BuildStepMonitor.STEP;
+        return BuildStepMonitor.NONE;
     }
 
     /**
