@@ -45,6 +45,7 @@ import hudson.model.Failure;
 import hudson.model.ItemGroup;
 import hudson.model.Label;
 import hudson.model.Node;
+import hudson.model.Queue;
 import hudson.model.Result;
 import hudson.model.Run;
 import hudson.security.ACL;
@@ -52,6 +53,7 @@ import hudson.security.AccessControlled;
 import hudson.slaves.Cloud;
 import hudson.slaves.NodeProvisioner;
 import hudson.slaves.NodeProvisioner.PlannedNode;
+import hudson.slaves.OfflineCause;
 import hudson.util.ComboBoxModel;
 import hudson.util.FormApply;
 import hudson.util.FormValidation;
@@ -80,6 +82,7 @@ import java.util.concurrent.ConcurrentMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.logging.Level;
 import java.util.logging.Logger;
@@ -87,6 +90,7 @@ import java.util.regex.Pattern;
 import java.util.regex.PatternSyntaxException;
 import jenkins.model.Jenkins;
 import jenkins.plugins.jclouds.cli.CliMessages;
+import jenkins.plugins.jclouds.cli.Messages;
 import jenkins.plugins.jclouds.compute.internal.RunningNode;
 import jenkins.plugins.jclouds.internal.CredentialsHelper;
 import jenkins.plugins.jclouds.internal.LocationHelper;
@@ -117,6 +121,7 @@ import org.kohsuke.accmod.restrictions.DoNotUse;
 import org.kohsuke.accmod.restrictions.NoExternalUse;
 import org.kohsuke.stapler.AncestorInPath;
 import org.kohsuke.stapler.DataBoundConstructor;
+import org.kohsuke.stapler.DataBoundSetter;
 import org.kohsuke.stapler.HttpResponse;
 import org.kohsuke.stapler.QueryParameter;
 import org.kohsuke.stapler.StaplerRequest2;
@@ -195,6 +200,23 @@ public class JCloudsCloud extends Cloud {
     private String cloudCredentialsId;
     private String groupPrefix;
     private final boolean trustAll;
+    /** Terminate idle agents of other templates, if the instance cap prevents provisioning. */
+    private boolean reclaimIdleAgents;
+
+    /** How long capacity freed by terminating idle agents stays reserved for the label it was freed for. */
+    static final long RESERVATION_TIMEOUT = TimeUnit.MINUTES.toMillis(15);
+
+    /** Capacity freed by terminating idle agents, reserved for the label it was freed for. */
+    private static final class Reservation {
+        /** Names of the agents terminated for the label. */
+        final Set<String> agents = new HashSet<>();
+        /** When the reservation expires. */
+        long expires;
+    }
+
+    /** Reservations per label. Guarded by {@code this}. */
+    private transient Map<Label, Reservation> reservations;
+
     private transient List<PhoneHomeMonitor> phms;
 
     static List<String> getCloudNames() {
@@ -217,6 +239,19 @@ public class JCloudsCloud extends Cloud {
 
     public String getCloudCredentialsId() {
         return cloudCredentialsId;
+    }
+
+    /**
+     * @return {@code true}, if idle agents of other templates are terminated when the instance cap
+     * prevents provisioning an agent for a queued build.
+     */
+    public boolean isReclaimIdleAgents() {
+        return reclaimIdleAgents;
+    }
+
+    @DataBoundSetter
+    public void setReclaimIdleAgents(final boolean reclaimIdleAgents) {
+        this.reclaimIdleAgents = reclaimIdleAgents;
     }
 
     public boolean getTrustAll() {
@@ -660,6 +695,150 @@ public class JCloudsCloud extends Cloud {
         return null;
     }
 
+    /**
+     * Frees capacity for a label by terminating idle agents of this cloud, which cannot run builds
+     * for that label. The agents idle for the longest time are terminated first. Agents, which are
+     * kept forever (negative retention time), are never terminated. The freed capacity is reserved for
+     * the label and used by a later provisioning round, after the agents have been terminated. Agents
+     * already terminated for the label count as capacity being freed.
+     *
+     * @param label The label, for which agents are needed.
+     * @param needed The number of agents needed.
+     * @return The number of agents, which have been marked for termination.
+     */
+    synchronized int reclaimIdleAgents(@CheckForNull final Label label, final int needed) {
+        if (null == label) {
+            // Any idle agent could run such a build.
+            return 0;
+        }
+        final List<JCloudsComputer> candidates = new ArrayList<>();
+        final Reservation own = reservations().get(label);
+        final int freeing = null == own ? 0 : own.agents.size();
+        for (Computer c : Jenkins.get().getComputers()) {
+            if (c instanceof JCloudsComputer) {
+                final JCloudsComputer jc = (JCloudsComputer) c;
+                final JCloudsSlave node = jc.getNode();
+                if (null == node || !name.equals(node.getCloudName()) || !jc.isIdle() || node.isPendingDelete()) {
+                    continue;
+                }
+                if (jc.isOnline() && !node.isWaitPhoneHome() && jc.getRetentionTime() >= 0 && !label.matches(node)) {
+                    candidates.add(jc);
+                }
+            }
+        }
+        candidates.sort(Comparator.comparingLong(Computer::getIdleStartMilliseconds));
+        int reclaimed = 0;
+        for (JCloudsComputer jc : candidates) {
+            if (freeing + reclaimed >= needed) {
+                break;
+            }
+            final JCloudsSlave node = jc.getNode();
+            if (null == node) {
+                continue;
+            }
+            LOGGER.info(String.format(
+                    "Terminating idle agent %s to free capacity of %s for label %s", jc.getName(), getName(), label));
+            jc.setTemporaryOfflineCause(OfflineCause.create(Messages._RECLAIMED_CAUSE(label.toString())));
+            node.setPendingDelete(true);
+            reserve(label, jc.getName());
+            Computer.threadPoolForRemoting.submit(() -> jc.deleteSlave(true));
+            reclaimed++;
+        }
+        return reclaimed;
+    }
+
+    private Map<Label, Reservation> reservations() {
+        if (null == reservations) {
+            reservations = new HashMap<>();
+        }
+        return reservations;
+    }
+
+    /**
+     * Reserves the capacity of a terminated agent for a label.
+     *
+     * @param label The label, for which the agent has been terminated.
+     * @param agentName The name of the terminated agent.
+     */
+    private synchronized void reserve(final Label label, final String agentName) {
+        final Reservation r = reservations().computeIfAbsent(label, k -> new Reservation());
+        r.agents.add(agentName);
+        r.expires = System.currentTimeMillis() + RESERVATION_TIMEOUT;
+    }
+
+    /**
+     * @param agentName The name of a terminated agent.
+     * @return {@code true}, if the agent has been removed, so its capacity is actually free.
+     */
+    private static boolean isGone(final String agentName) {
+        return null == Jenkins.get().getNode(agentName);
+    }
+
+    /**
+     * @param label A label.
+     * @return The number of free slots, which are reserved for the label.
+     */
+    synchronized int getReservedSlots(@CheckForNull final Label label) {
+        final Reservation r = null == label ? null : reservations().get(label);
+        return null == r
+                ? 0
+                : (int) r.agents.stream().filter(JCloudsCloud::isGone).count();
+    }
+
+    /**
+     * @param label A label or {@code null} for builds without a label.
+     * @return The number of free slots, which are reserved for other labels.
+     */
+    private synchronized int getReservedSlotsForOthers(@CheckForNull final Label label) {
+        int ret = 0;
+        for (Map.Entry<Label, Reservation> e : reservations().entrySet()) {
+            if (!e.getKey().equals(label)) {
+                ret += (int) e.getValue().agents.stream()
+                        .filter(JCloudsCloud::isGone)
+                        .count();
+            }
+        }
+        return ret;
+    }
+
+    /**
+     * Uses one reserved slot of a label, preferring a slot, which is already free.
+     *
+     * @param label The label, for which an agent has been planned.
+     */
+    private synchronized void useReservation(@CheckForNull final Label label) {
+        final Reservation r = null == label ? null : reservations().get(label);
+        if (null != r) {
+            final String agent =
+                    r.agents.stream().filter(JCloudsCloud::isGone).findFirst().orElse(null);
+            r.agents.remove(null == agent ? r.agents.iterator().next() : agent);
+            if (r.agents.isEmpty()) {
+                reservations().remove(label);
+            }
+        }
+    }
+
+    /**
+     * Removes reservations, which are expired or for labels, no queued build is waiting for anymore.
+     *
+     * @param now The current time in milliseconds.
+     */
+    synchronized void purgeReservations(final long now) {
+        final Queue queue = Jenkins.get().getQueue();
+        reservations().entrySet().removeIf(e -> {
+            if (e.getValue().expires < now) {
+                LOGGER.fine(String.format("Reservation of %s for label %s expired", getName(), e.getKey()));
+                return true;
+            }
+            if (queue.countBuildableItemsFor(e.getKey()) == 0) {
+                LOGGER.fine(String.format(
+                        "Reservation of %s for label %s ended, no build is waiting", getName(), e.getKey()));
+                return true;
+            }
+            return false;
+        });
+    }
+
     /** Result of {@link #checkCapacity}. */
     public enum Capacity {
         /** Another node can be provisioned. */
@@ -678,7 +857,8 @@ public class JCloudsCloud extends Cloud {
      */
     public Capacity checkCapacity(final JCloudsSlaveTemplate tpl) {
         final Occupancy occupancy = getOccupancy();
-        if (occupancy.total() >= instanceCap) {
+        purgeReservations(System.currentTimeMillis());
+        if (occupancy.total() + getReservedSlotsForOthers(null) >= instanceCap) {
             return Capacity.CLOUD_CAP_REACHED;
         }
         if (!tpl.hasCapacity(occupancy.of(tpl.name))) {
@@ -889,6 +1069,7 @@ public class JCloudsCloud extends Cloud {
         final Label label = state.getLabel();
         List<PlannedNode> plannedNodeList = new ArrayList<PlannedNode>();
         Occupancy occupancy = null;
+        purgeReservations(System.currentTimeMillis());
 
         while (excessWorkload > 0
                 && !Jenkins.get().isQuietingDown()
@@ -897,10 +1078,23 @@ public class JCloudsCloud extends Cloud {
             if (null == occupancy) {
                 occupancy = getOccupancy();
             }
-            if (occupancy.total() >= instanceCap) {
+            // Capacity freed for other labels is reserved for them.
+            final int reservedForOthers = getReservedSlotsForOthers(label);
+            if (occupancy.total() + reservedForOthers >= instanceCap) {
                 LOGGER.info(String.format(
-                        "Instance cap of %s reached while adding capacity for label %s",
-                        getName(), (label != null) ? label.toString() : "null"));
+                        "Instance cap of %s reached while adding capacity for label %s%s",
+                        getName(),
+                        (label != null) ? label.toString() : "null",
+                        reservedForOthers > 0
+                                ? String.format(" (%d slots reserved for other labels)", reservedForOthers)
+                                : ""));
+                if (reclaimIdleAgents) {
+                    final JCloudsSlaveTemplate wanted = getTemplateWithCapacity(label, occupancy);
+                    if (null != wanted) {
+                        final int perNode = Math.max(1, wanted.getNumExecutors());
+                        reclaimIdleAgents(label, (excessWorkload + perNode - 1) / perNode);
+                    }
+                }
                 break; // maxed out
             }
             final JCloudsSlaveTemplate tpl = getTemplateWithCapacity(label, occupancy);
@@ -913,6 +1107,7 @@ public class JCloudsCloud extends Cloud {
             // Planned nodes are in flight from now on, until their agent is added to Jenkins.
             final InFlight flight = startFlight(tpl, occupancy.idsOf(tpl.name), false);
             occupancy.add(tpl.name, 1);
+            useReservation(label);
 
             final ProvisioningActivity.Id provisioningId = new ProvisioningActivity.Id(this.name, tpl.name);
 

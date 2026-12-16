@@ -13,12 +13,10 @@ import com.cloudbees.plugins.credentials.CredentialsScope;
 import com.cloudbees.plugins.credentials.common.StandardUsernameCredentials;
 import com.cloudbees.plugins.credentials.impl.UsernamePasswordCredentialsImpl;
 import hudson.cli.CLICommandInvoker;
-import hudson.model.TaskListener;
 import hudson.model.labels.LabelAtom;
 import hudson.slaves.Cloud;
 import hudson.slaves.NodeProvisioner.PlannedNode;
 import hudson.util.OneShotEvent;
-import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
@@ -27,7 +25,6 @@ import java.util.UUID;
 import jenkins.plugins.jclouds.internal.CredentialsHelper;
 import org.htmlunit.html.HtmlForm;
 import org.htmlunit.html.HtmlPage;
-import org.jenkinsci.plugins.cloudstats.ProvisioningActivity;
 import org.jenkinsci.plugins.cloudstats.TrackedPlannedNode;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -257,73 +254,5 @@ class TemplateInstanceCapTest {
         final BlockingTemplate t = new BlockingTemplate(name, labels, release);
         t.setInstanceCap(cap);
         return t;
-    }
-
-    /**
-     * A template that does not provision anything. Provisioning in the background waits until the test ends
-     * and then fails. Provisioning on the test's own thread (CLI, manual provisioning) fails immediately,
-     * so a test does not hang if a cap is not enforced.
-     */
-    private static final class BlockingTemplate extends JCloudsSlaveTemplate {
-
-        private final transient OneShotEvent release;
-        private final transient Thread testThread = Thread.currentThread();
-
-        BlockingTemplate(String name, String labels, OneShotEvent release) {
-            super(
-                    name,
-                    "imageId",
-                    null,
-                    "hardwareId",
-                    1,
-                    512,
-                    "osFamily",
-                    "osVersion",
-                    "locationId",
-                    labels,
-                    "Description",
-                    null /* initScripId */,
-                    1 /* numExecutors */,
-                    false /* stopOnTerminate */,
-                    "jvmOptions",
-                    false /* preExistingJenkinsUser */,
-                    null /* fsRoot */,
-                    false /* allowSudo */,
-                    false /* installPrivateKey */,
-                    5 /* overrideRetentionTime */,
-                    true /* hasOverrideRetentionTime */,
-                    0 /* spoolDelayMs */,
-                    false /* assignFloatingIp */,
-                    false /* waitPhoneHome */,
-                    0 /* waitPhoneHomeTimeout */,
-                    null /* keyPairName */,
-                    false /* assignPublicIp */,
-                    null /* networks */,
-                    null /* securityGroups */,
-                    null /* credentialsId */,
-                    null /* adminCredentialsId */,
-                    "NORMAL" /* mode */,
-                    false /* useConfigDrive */,
-                    false /* preemptible */,
-                    null /* configDataIds */,
-                    null /* preferredAddress */,
-                    false /* useJnlp */,
-                    false /* jnlpProvisioning */);
-            this.release = release;
-        }
-
-        @Override
-        public JCloudsSlave provisionSlave(TaskListener listener, ProvisioningActivity.Id provisioningId)
-                throws IOException {
-            if (Thread.currentThread() == testThread) {
-                throw new IOException("simulated provisioning failure (synchronous)");
-            }
-            try {
-                release.block();
-            } catch (InterruptedException e) {
-                Thread.currentThread().interrupt();
-            }
-            throw new IOException("simulated provisioning failure");
-        }
     }
 }

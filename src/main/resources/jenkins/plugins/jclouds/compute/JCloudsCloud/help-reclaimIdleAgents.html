@@ -1,0 +1,15 @@
+<div>
+    If enabled and a queued build cannot get an agent because the instance cap of this cloud is reached,
+    idle agents of this cloud, which cannot run that build, are terminated to make room for a new agent.
+    The agents idle for the longest time are terminated first.
+    <p>
+    The capacity freed this way is reserved for builds with the label that needed it, so builds with other
+    labels or without a label cannot take it. The reservation ends when it is used, when no build with that
+    label is waiting anymore, or after 15 minutes.
+    <p>
+    Without this option, idle agents keep using the instance cap until their retention time expires,
+    so builds needing another template may wait for a long time.
+    <p>
+    Agents that are busy, offline, still starting or waiting for phone home are never terminated by this option.
+    Neither are agents that are kept forever, because their retention time is -1.
+</div>
