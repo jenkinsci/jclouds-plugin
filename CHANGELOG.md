@@ -1,5 +1,8 @@
 ## Changelog
 
+### Version 2.48 (unreleased)
+- Close the SSH connection when a jclouds agent disconnects ([#360](https://github.com/jenkinsci/jclouds-plugin/pull/360))
+- Do not let concurrent builds wait in the blobstore publisher ([#359](https://github.com/jenkinsci/jclouds-plugin/pull/359))
 ### Version 2.47 (Dec 16, 2026)
 - Bump jclouds to 2.7.7 (fixing a XXE vulnerability)
 - Handle replaced images without failing node creation
