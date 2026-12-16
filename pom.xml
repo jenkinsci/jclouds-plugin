@@ -110,7 +110,7 @@ limitations under the License.
       <dependency>
         <groupId>io.jenkins.tools.bom</groupId>
         <artifactId>bom-${jenkins.baseline}.x</artifactId>
-        <version>7499.v83b_a_de8d2a_25</version>
+        <version>7583.vcc321db_c34c1</version>
         <scope>import</scope>
         <type>pom</type>
       </dependency>
