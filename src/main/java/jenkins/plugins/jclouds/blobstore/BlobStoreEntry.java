@@ -15,10 +15,15 @@
  */
 package jenkins.plugins.jclouds.blobstore;
 
+import edu.umd.cs.findbugs.annotations.CheckForNull;
 import hudson.Extension;
+import hudson.Util;
 import hudson.model.Describable;
 import hudson.model.Descriptor;
+import hudson.util.FormValidation;
 import org.kohsuke.stapler.DataBoundConstructor;
+import org.kohsuke.stapler.DataBoundSetter;
+import org.kohsuke.stapler.QueryParameter;
 
 /**
  * A simple "bean" for blobstore entries.
@@ -57,6 +62,12 @@ public final class BlobStoreEntry implements Describable<BlobStoreEntry> {
      */
     public final boolean onlyIfSuccessful;
 
+    /**
+     * Leading part of the source file paths that is not created under the destination path.
+     * Only used if {@link #keepHierarchy} is enabled.
+     */
+    private String removePrefix;
+
     @DataBoundConstructor
     public BlobStoreEntry(
             final String container,
@@ -73,11 +84,35 @@ public final class BlobStoreEntry implements Describable<BlobStoreEntry> {
         this.onlyIfSuccessful = onlyIfSuccessful;
     }
 
+    /**
+     * @return The prefix to remove from the source file paths, or {@code null} if none.
+     */
+    @CheckForNull
+    public String getRemovePrefix() {
+        return removePrefix;
+    }
+
+    /**
+     * @param removePrefix The prefix to remove from the source file paths.
+     */
+    @DataBoundSetter
+    public void setRemovePrefix(@CheckForNull final String removePrefix) {
+        this.removePrefix = Util.fixEmptyAndTrim(removePrefix);
+    }
+
     @Extension
     public static class DescriptorImpl extends Descriptor<BlobStoreEntry> {
         @Override
         public String getDisplayName() {
             return "";
+        }
+
+        public FormValidation doCheckRemovePrefix(
+                @QueryParameter final String value, @QueryParameter final boolean keepHierarchy) {
+            if (null != Util.fixEmptyAndTrim(value) && !keepHierarchy) {
+                return FormValidation.warning("The prefix is only removed if \"Keep hierarchy\" is enabled.");
+            }
+            return FormValidation.ok();
         }
     }
 }

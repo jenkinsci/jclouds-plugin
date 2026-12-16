@@ -29,6 +29,9 @@ limitations under the License.
         <f:entry field="keepHierarchy">
             <f:checkbox title="${%Keep hierarchy}"/>
         </f:entry>
+        <f:entry title="${%Remove prefix}" field="removePrefix">
+            <f:textbox checkDependsOn="keepHierarchy"/>
+        </f:entry>
         <f:entry field="allowEmptyFileset" >
             <f:checkbox title="${%Do not fail build if file set is empty}"/>
         </f:entry>

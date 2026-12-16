@@ -1,0 +1,12 @@
+<div>
+    Leading part of the source file paths that should not be created under the destination path.
+    Only used if <b>Keep hierarchy</b> is enabled.
+    <p>
+    For example, if <b>Source</b> is <code>target/deployment/images/**/*</code> and the prefix is
+    <code>target/deployment</code>, the files are published below <code>images/</code>
+    in the destination path instead of below <code>target/deployment/images/</code>.
+    <p>
+    The prefix is relative to the workspace, and Jenkins environment variables can be used in it.
+    If it is set, the paths of <b>all</b> source files must start with it. Files that do not
+    are not published, and the build fails.
+</div>
