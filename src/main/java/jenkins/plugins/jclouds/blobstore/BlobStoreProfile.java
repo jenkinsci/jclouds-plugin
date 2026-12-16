@@ -23,6 +23,7 @@ import com.google.common.collect.ImmutableSortedSet;
 import com.google.common.collect.Iterables;
 import com.google.inject.Module;
 import com.thoughtworks.xstream.converters.UnmarshallingContext;
+import edu.umd.cs.findbugs.annotations.CheckForNull;
 import hudson.Extension;
 import hudson.FilePath;
 import hudson.Util;
@@ -37,6 +38,8 @@ import hudson.util.ListBoxModel;
 import hudson.util.Secret;
 import hudson.util.XStream2;
 import java.io.IOException;
+import java.io.InputStream;
+import java.net.URLConnection;
 import java.security.DigestInputStream;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -193,6 +196,55 @@ public class BlobStoreProfile implements Describable<BlobStoreProfile> {
     }
 
     /**
+     * Determines the content type of a file from its name. Uses the MIME types known to the
+     * servlet container Jenkins runs in, then the JDK's table, and falls back to
+     * {@code application/octet-stream}. Without this, blobstores record every file as
+     * {@code application/unknown}.
+     *
+     * @param name The file name.
+     * @return The content type.
+     */
+    static String contentTypeFor(final String name) {
+        String ret = null;
+        final Jenkins j = Jenkins.getInstanceOrNull();
+        if (null != j && null != j.getServletContext()) {
+            ret = j.getServletContext().getMimeType(name);
+        }
+        if (null == ret) {
+            ret = URLConnection.guessContentTypeFromName(name);
+        }
+        return null == ret ? "application/octet-stream" : ret;
+    }
+
+    /**
+     * Builds the blob to be stored.
+     *
+     * @param blobStore The blobstore that will store the blob.
+     * @param destPath The full name of the blob in its container.
+     * @param data The content.
+     * @param length The length of the content.
+     * @param contentType The content type to use, or {@code null} to determine it from {@code destPath}.
+     * @return The blob, with its content type set.
+     */
+    static Blob buildBlob(
+            final BlobStore blobStore,
+            final String destPath,
+            final InputStream data,
+            final long length,
+            @CheckForNull final String contentType) {
+        String type = Util.fixEmptyAndTrim(contentType);
+        if (null == type) {
+            type = contentTypeFor(destPath.substring(destPath.lastIndexOf('/') + 1));
+        }
+        return blobStore
+                .blobBuilder(destPath)
+                .payload(data)
+                .contentLength(length)
+                .contentType(type)
+                .build();
+    }
+
+    /**
      * Upload the specified file from the
      *
      * @param container - The container where the file needs to be uploaded.
@@ -202,6 +254,22 @@ public class BlobStoreProfile implements Describable<BlobStoreProfile> {
      * @throws InterruptedException  If the upload gets interrupted.
      */
     public void upload(final String container, final String path, final FilePath filePath)
+            throws IOException, InterruptedException {
+        upload(container, path, filePath, null);
+    }
+
+    /**
+     * Upload the specified file with a specific content type.
+     *
+     * @param container - The container where the file needs to be uploaded.
+     * @param path      - The path in container where the file needs to be uploaded.
+     * @param filePath  - the {@link FilePath} of the file which needs to be uploaded.
+     * @param contentType - The content type to store, or {@code null} to determine it from the file name.
+     * @throws IOException if an IO error occurs.
+     * @throws InterruptedException  If the upload gets interrupted.
+     */
+    public void upload(
+            final String container, final String path, final FilePath filePath, @CheckForNull final String contentType)
             throws IOException, InterruptedException {
         if (filePath.isDirectory()) {
             throw new IOException(filePath + " is a directory");
@@ -232,11 +300,7 @@ public class BlobStoreProfile implements Describable<BlobStoreProfile> {
             MessageDigest md5 = MessageDigest.getInstance("MD5");
             DigestInputStream dis = new DigestInputStream(filePath.read(), md5);
 
-            Blob blob = blobStore
-                    .blobBuilder(destPath)
-                    .payload(dis)
-                    .contentLength(filePath.length())
-                    .build();
+            Blob blob = buildBlob(blobStore, destPath, dis, filePath.length(), contentType);
             blobStore.putBlob(container, blob);
             bsc.close();
             String md5local = Util.toHexString(md5.digest()).toLowerCase();
