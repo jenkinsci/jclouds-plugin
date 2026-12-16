@@ -101,9 +101,9 @@ class BlobStorePublisherRemovePrefixTest {
     @Test
     void testFormValidation(JenkinsRule j) {
         final BlobStoreEntry.DescriptorImpl d = j.jenkins.getDescriptorByType(BlobStoreEntry.DescriptorImpl.class);
-        assertThat(d.doCheckRemovePrefix("target", true).kind, equalTo(FormValidation.Kind.OK));
-        assertThat(d.doCheckRemovePrefix("", false).kind, equalTo(FormValidation.Kind.OK));
-        assertThat(d.doCheckRemovePrefix("target", false).kind, equalTo(FormValidation.Kind.WARNING));
+        assertThat(d.doCheckRemovePrefix(null, "target", true).kind, equalTo(FormValidation.Kind.OK));
+        assertThat(d.doCheckRemovePrefix(null, "", false).kind, equalTo(FormValidation.Kind.OK));
+        assertThat(d.doCheckRemovePrefix(null, "target", false).kind, equalTo(FormValidation.Kind.WARNING));
     }
 
     private static BlobStorePublisher publisher(String container, String path, String source, String prefix) {

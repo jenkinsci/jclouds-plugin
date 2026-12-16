@@ -28,8 +28,8 @@ final class BlobStorePaths {
     private BlobStorePaths() {}
 
     /**
-     * Normalizes a prefix to be removed from source file paths: Strips a leading "./" as well as
-     * leading and trailing slashes.
+     * Normalizes a prefix to be removed from source file paths: Converts backslashes to slashes,
+     * strips a leading "./" as well as leading and trailing slashes.
      *
      * @param prefix The expanded prefix.
      * @return The normalized prefix or {@code null} if it is empty.
@@ -40,7 +40,7 @@ final class BlobStorePaths {
         if (null == ret) {
             return null;
         }
-        ret = ret.replaceAll("/+", "/");
+        ret = ret.replace('\\', '/').replaceAll("/+", "/");
         if (ret.startsWith("./")) {
             ret = ret.substring(2);
         }
@@ -90,7 +90,8 @@ final class BlobStorePaths {
         }
         if (appendFilePath && fileFullPath.startsWith(wsPath)) {
             // Determine relative path to file relative to the workspace.
-            relativeFilePath = fileFullPath.substring(wsPath.length());
+            // Object names always use "/", even if the agent runs on Windows.
+            relativeFilePath = fileFullPath.substring(wsPath.length()).replace('\\', '/');
             if (relativeFilePath.startsWith("/")) {
                 relativeFilePath = relativeFilePath.substring(1);
             }
