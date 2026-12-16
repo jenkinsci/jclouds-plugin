@@ -1,6 +1,6 @@
 ## Changelog
 
-### Version 2.47 (unreleased)
+### Version 2.47 (Dec 16, 2026)
 - Bump jclouds to 2.7.7 (fixing a XXE vulnerability)
 - Handle replaced images without failing node creation
 ### Version 2.46 (Dec 11, 2026)
