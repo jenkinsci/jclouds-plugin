@@ -6,6 +6,7 @@ import static org.hamcrest.Matchers.nullValue;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import hudson.FilePath;
+import hudson.remoting.VirtualChannel;
 import java.io.File;
 import java.util.Collections;
 import java.util.Map;
@@ -41,6 +42,23 @@ class BlobStorePathsTest {
     }
 
     @Test
+    void testWindowsAgentPaths() {
+        final String winWs = "C:\\ws";
+        final FilePath f = new FilePath((VirtualChannel) null, "C:\\ws\\target\\deployment\\images\\a.png");
+        assertThat(
+                BlobStorePaths.getDestinationPath("dst", true, null, winWs, f, ENV),
+                equalTo("dst/target/deployment/images"));
+        assertThat(
+                BlobStorePaths.getDestinationPath(
+                        "dst", true, BlobStorePaths.normalizePrefix("target/deployment"), winWs, f, ENV),
+                equalTo("dst/images"));
+        assertThat(
+                BlobStorePaths.getDestinationPath(
+                        "dst", true, BlobStorePaths.normalizePrefix("target\\deployment"), winWs, f, ENV),
+                equalTo("dst/images"));
+    }
+
+    @Test
     void testNormalizePrefix() {
         assertThat(BlobStorePaths.normalizePrefix(null), nullValue());
         assertThat(BlobStorePaths.normalizePrefix(""), nullValue());
@@ -50,6 +68,7 @@ class BlobStorePathsTest {
         assertThat(BlobStorePaths.normalizePrefix("target/deployment"), equalTo("target/deployment"));
         assertThat(BlobStorePaths.normalizePrefix(" ./target//deployment/ "), equalTo("target/deployment"));
         assertThat(BlobStorePaths.normalizePrefix("/target/deployment/"), equalTo("target/deployment"));
+        assertThat(BlobStorePaths.normalizePrefix(".\\target\\deployment\\"), equalTo("target/deployment"));
     }
 
     @Test

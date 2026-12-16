@@ -20,11 +20,15 @@ import hudson.Extension;
 import hudson.Util;
 import hudson.model.Describable;
 import hudson.model.Descriptor;
+import hudson.model.Item;
 import hudson.util.FormValidation;
 import java.util.regex.Pattern;
+import jenkins.model.Jenkins;
+import org.kohsuke.stapler.AncestorInPath;
 import org.kohsuke.stapler.DataBoundConstructor;
 import org.kohsuke.stapler.DataBoundSetter;
 import org.kohsuke.stapler.QueryParameter;
+import org.kohsuke.stapler.verb.POST;
 
 /**
  * A simple "bean" for blobstore entries.
@@ -130,20 +134,35 @@ public final class BlobStoreEntry implements Describable<BlobStoreEntry> {
             return "";
         }
 
+        @POST
         public FormValidation doCheckRemovePrefix(
-                @QueryParameter final String value, @QueryParameter final boolean keepHierarchy) {
+                @AncestorInPath final Item item,
+                @QueryParameter final String value,
+                @QueryParameter final boolean keepHierarchy) {
+            if (!canConfigure(item)) {
+                return FormValidation.ok();
+            }
             if (null != Util.fixEmptyAndTrim(value) && !keepHierarchy) {
                 return FormValidation.warning("The prefix is only removed if \"Keep hierarchy\" is enabled.");
             }
             return FormValidation.ok();
         }
 
-        public FormValidation doCheckContentType(@QueryParameter final String value) {
+        @POST
+        public FormValidation doCheckContentType(@AncestorInPath final Item item, @QueryParameter final String value) {
+            if (!canConfigure(item)) {
+                return FormValidation.ok();
+            }
             final String v = Util.fixEmptyAndTrim(value);
             if (null == v || v.contains("${") || CONTENT_TYPE.matcher(v).matches()) {
                 return FormValidation.ok();
             }
             return FormValidation.warning("This does not look like a content type, for example \"text/plain\".");
+        }
+
+        /** Validation is only done for users, who may configure the job (or Jenkins, outside of a job). */
+        private static boolean canConfigure(@CheckForNull final Item item) {
+            return null == item ? Jenkins.get().hasPermission(Jenkins.ADMINISTER) : item.hasPermission(Item.CONFIGURE);
         }
     }
 
