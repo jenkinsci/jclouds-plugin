@@ -21,6 +21,7 @@ import hudson.Util;
 import hudson.model.Describable;
 import hudson.model.Descriptor;
 import hudson.util.FormValidation;
+import java.util.regex.Pattern;
 import org.kohsuke.stapler.DataBoundConstructor;
 import org.kohsuke.stapler.DataBoundSetter;
 import org.kohsuke.stapler.QueryParameter;
@@ -68,6 +69,11 @@ public final class BlobStoreEntry implements Describable<BlobStoreEntry> {
      */
     private String removePrefix;
 
+    /**
+     * Content type for all files of this entry. If empty, it is determined from each file name.
+     */
+    private String contentType;
+
     @DataBoundConstructor
     public BlobStoreEntry(
             final String container,
@@ -100,6 +106,23 @@ public final class BlobStoreEntry implements Describable<BlobStoreEntry> {
         this.removePrefix = Util.fixEmptyAndTrim(removePrefix);
     }
 
+    /**
+     * @return The content type to store for all files of this entry, or {@code null} to
+     * determine it from each file name.
+     */
+    @CheckForNull
+    public String getContentType() {
+        return contentType;
+    }
+
+    /**
+     * @param contentType The content type to store for all files of this entry.
+     */
+    @DataBoundSetter
+    public void setContentType(@CheckForNull final String contentType) {
+        this.contentType = Util.fixEmptyAndTrim(contentType);
+    }
+
     @Extension
     public static class DescriptorImpl extends Descriptor<BlobStoreEntry> {
         @Override
@@ -114,5 +137,17 @@ public final class BlobStoreEntry implements Describable<BlobStoreEntry> {
             }
             return FormValidation.ok();
         }
+
+        public FormValidation doCheckContentType(@QueryParameter final String value) {
+            final String v = Util.fixEmptyAndTrim(value);
+            if (null == v || v.contains("${") || CONTENT_TYPE.matcher(v).matches()) {
+                return FormValidation.ok();
+            }
+            return FormValidation.warning("This does not look like a content type, for example \"text/plain\".");
+        }
     }
+
+    /** type/subtype, optionally followed by parameters such as "; charset=utf-8". */
+    private static final Pattern CONTENT_TYPE =
+            Pattern.compile("[\\w!#$&^.+-]+/[\\w!#$&^.+-]+(\\s*;\\s*[\\w!#$&^.+-]+=\\S+)*");
 }

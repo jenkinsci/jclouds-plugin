@@ -17,8 +17,6 @@ import hudson.model.StringParameterDefinition;
 import hudson.util.FormValidation;
 import java.io.IOException;
 import java.util.Collections;
-import java.util.List;
-import java.util.concurrent.CopyOnWriteArrayList;
 import org.junit.jupiter.api.Test;
 import org.jvnet.hudson.test.JenkinsRule;
 import org.jvnet.hudson.test.TestBuilder;
@@ -31,11 +29,11 @@ import org.jvnet.hudson.test.junit.jupiter.WithJenkins;
 @WithJenkins
 class BlobStorePublisherRemovePrefixTest {
 
-    private static final String PROFILE = "recording";
+    private static final String PROFILE = RecordingBlobStoreProfile.NAME;
 
     @Test
     void testPrefixIsRemoved(JenkinsRule j) throws Exception {
-        final RecordingProfile profile = setUpProfile();
+        final RecordingBlobStoreProfile profile = RecordingBlobStoreProfile.install();
         final FreeStyleProject p =
                 createProject(j, "target/deployment/images/a.png", "target/deployment/images/sub/b.png");
         p.addProperty(new ParametersDefinitionProperty(new StringParameterDefinition("SUBDIR", "deployment")));
@@ -47,7 +45,7 @@ class BlobStorePublisherRemovePrefixTest {
 
     @Test
     void testWithoutPrefixKeepsFullHierarchy(JenkinsRule j) throws Exception {
-        final RecordingProfile profile = setUpProfile();
+        final RecordingBlobStoreProfile profile = RecordingBlobStoreProfile.install();
         final FreeStyleProject p = createProject(j, "target/deployment/images/a.png");
         p.getPublishersList().add(publisher("c", "dst", "target/**", null));
 
@@ -57,7 +55,7 @@ class BlobStorePublisherRemovePrefixTest {
 
     @Test
     void testFileOutsidePrefixFailsBuild(JenkinsRule j) throws Exception {
-        final RecordingProfile profile = setUpProfile();
+        final RecordingBlobStoreProfile profile = RecordingBlobStoreProfile.install();
         final FreeStyleProject p = createProject(j, "target/deployment/a.png", "other/b.png");
         p.getPublishersList().add(publisher("c", "dst", "**/*.png", "target/deployment"));
 
@@ -70,7 +68,7 @@ class BlobStorePublisherRemovePrefixTest {
 
     @Test
     void testPrefixWithoutKeepHierarchyIsIgnored(JenkinsRule j) throws Exception {
-        final RecordingProfile profile = setUpProfile();
+        final RecordingBlobStoreProfile profile = RecordingBlobStoreProfile.install();
         final FreeStyleProject p = createProject(j, "other/b.png");
         final BlobStoreEntry e = new BlobStoreEntry("c", "dst", "**/*.png", false, false, false);
         e.setRemovePrefix("target/deployment");
@@ -83,7 +81,7 @@ class BlobStorePublisherRemovePrefixTest {
 
     @Test
     void testConfigRoundtrip(JenkinsRule j) throws Exception {
-        setUpProfile();
+        RecordingBlobStoreProfile.install();
         final FreeStyleProject p = j.createFreeStyleProject();
         p.getPublishersList().add(publisher("c", "dst", "**/*.png", "target/deployment"));
         j.configRoundtrip(p);
@@ -108,12 +106,6 @@ class BlobStorePublisherRemovePrefixTest {
         assertThat(d.doCheckRemovePrefix("target", false).kind, equalTo(FormValidation.Kind.WARNING));
     }
 
-    private static RecordingProfile setUpProfile() {
-        final RecordingProfile profile = new RecordingProfile();
-        BlobStorePublisher.DESCRIPTOR.setProfiles(Collections.singletonList(profile));
-        return profile;
-    }
-
     private static BlobStorePublisher publisher(String container, String path, String source, String prefix) {
         final BlobStoreEntry e = new BlobStoreEntry(container, path, source, true, false, false);
         e.setRemovePrefix(prefix);
@@ -134,19 +126,5 @@ class BlobStorePublisherRemovePrefixTest {
             }
         });
         return p;
-    }
-
-    /** Records uploads as "container:path/filename" instead of contacting a blobstore. */
-    private static final class RecordingProfile extends BlobStoreProfile {
-        final List<String> uploads = new CopyOnWriteArrayList<>();
-
-        RecordingProfile() {
-            super(PROFILE, "transient", null, null, null, false);
-        }
-
-        @Override
-        public void upload(String container, String path, FilePath filePath) {
-            uploads.add(container + ":" + (path.isEmpty() ? "" : path + "/") + filePath.getName());
-        }
     }
 }

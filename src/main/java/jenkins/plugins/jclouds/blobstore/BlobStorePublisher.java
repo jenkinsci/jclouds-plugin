@@ -167,6 +167,7 @@ public class BlobStorePublisher extends Recorder implements Describable<Publishe
                             build.setResult(Result.FAILURE);
                         }
                     }
+                    final String xContentType = Util.fixEmptyAndTrim(Util.replaceMacro(bse.getContentType(), envVars));
                     final String xPrefix =
                             BlobStorePaths.normalizePrefix(Util.replaceMacro(bse.getRemovePrefix(), envVars));
                     if (null != xPrefix && !bse.keepHierarchy) {
@@ -187,7 +188,7 @@ public class BlobStorePublisher extends Recorder implements Describable<Publishe
                                 String.format(
                                         "Publishing \"%s\" to container \"%s\", path \"%s\"",
                                         src.getName(), xContainer, xPath));
-                        blobStoreProfile.upload(xContainer, xPath, src);
+                        blobStoreProfile.upload(xContainer, xPath, src, xContentType);
                     }
                 } else {
                     log(listener, "Unable to fetch workspace (NULL)");
