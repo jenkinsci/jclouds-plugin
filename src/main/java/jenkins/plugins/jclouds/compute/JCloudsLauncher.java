@@ -40,20 +40,64 @@ public class JCloudsLauncher extends ComputerLauncher {
 
     private static final Logger LOGGER = Logger.getLogger(JCloudsLauncher.class.getName());
 
-    private static void invokeSSHLauncher(
+    /**
+     * The launcher that owns the SSH connection to the agent. It must be kept, so that its
+     * {@link SSHLauncher#afterDisconnect} can close that connection (JENKINS-65994).
+     */
+    private transient volatile SSHLauncher sshLauncher;
+
+    /**
+     * Creates the launcher used for the actual SSH connection.
+     *
+     * @param address The address to connect to.
+     * @param credentialsId Id of the credentials to use.
+     * @param jvmOptions Options for the agent JVM.
+     * @return A new {@link SSHLauncher}.
+     */
+    protected SSHLauncher createSSHLauncher(final String address, final String credentialsId, final String jvmOptions) {
+        SSHLauncher launcher = new SSHLauncher(address, 22, credentialsId);
+        launcher.setJvmOptions(jvmOptions);
+        return launcher;
+    }
+
+    private void invokeSSHLauncher(
             final String address,
             final String credentialsId,
             final String jvmOptions,
             SlaveComputer agent,
             TaskListener listener)
             throws IOException {
+        // A previous launch attempt may have left a connection behind without a disconnect.
+        afterDisconnect(agent, listener);
         try {
-            SSHLauncher launcher = new SSHLauncher(address, 22, credentialsId);
-            launcher.setJvmOptions(jvmOptions);
+            SSHLauncher launcher = createSSHLauncher(address, credentialsId, jvmOptions);
+            // Remember it before launching, so a connection opened by a failing launch is closed too.
+            sshLauncher = launcher;
             launcher.launch(agent, listener);
         } catch (Throwable t) {
             LOGGER.log(java.util.logging.Level.SEVERE, t.getMessage(), t);
             throw new IOException(t);
+        }
+    }
+
+    @Override
+    public void beforeDisconnect(SlaveComputer computer, TaskListener listener) {
+        final SSHLauncher launcher = sshLauncher;
+        if (null != launcher) {
+            launcher.beforeDisconnect(computer, listener);
+        }
+    }
+
+    /**
+     * Closes the SSH connection of the agent. Without this, the connection and its reader thread
+     * stay alive forever after the cloud node has been destroyed (JENKINS-65994).
+     */
+    @Override
+    public void afterDisconnect(SlaveComputer computer, TaskListener listener) {
+        final SSHLauncher launcher = sshLauncher;
+        sshLauncher = null;
+        if (null != launcher) {
+            launcher.afterDisconnect(computer, listener);
         }
     }
 
