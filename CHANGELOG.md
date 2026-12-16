@@ -1,6 +1,7 @@
 ## Changelog
 
 ### Version 2.48 (unreleased)
+- Add an instance cap per agent template ([#362](https://github.com/jenkinsci/jclouds-plugin/pull/362))
 - Add "Remove prefix" and content type options to the blobstore publisher ([#361](https://github.com/jenkinsci/jclouds-plugin/pull/361))
 - Close the SSH connection when a jclouds agent disconnects ([#360](https://github.com/jenkinsci/jclouds-plugin/pull/360))
 - Do not let concurrent builds wait in the blobstore publisher ([#359](https://github.com/jenkinsci/jclouds-plugin/pull/359))
