@@ -36,7 +36,8 @@ public enum CliMessages implements Localizable {
     NO_SUCH_PROFILE_EXISTS,
     NO_SUCH_TEMPLATE_EXISTS,
     NODE_NOT_FROM_JCLOUDS,
-    ONE_OFF_CAUSE;
+    ONE_OFF_CAUSE,
+    TEMPLATE_INSTANCE_CAP_REACHED;
 
     public String formatWithLocale(Locale locale, Object... args) {
         ResourceBundle localized = ResourceBundle.getBundle(Messages.class.getName(), locale);

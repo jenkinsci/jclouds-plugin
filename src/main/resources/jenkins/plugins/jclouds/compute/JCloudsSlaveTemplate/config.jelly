@@ -36,6 +36,9 @@ limitations under the License.
     <f:entry title="${%Number of Executors}" field="numExecutors">
       <f:number clazz="positive-number" min="1" step="1" default="2"/>
     </f:entry>
+    <f:entry title="${%Max. No. of Instances}" field="instanceCap">
+      <f:number clazz="non-negative-number" min="0" step="1" default="0"/>
+    </f:entry>
   </f:section>
 
   <f:section title="${%Hardware Options}">
