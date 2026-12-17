@@ -31,6 +31,7 @@ import com.google.common.collect.ImmutableSortedSet;
 import com.google.common.collect.Iterables;
 import com.google.inject.Module;
 import com.thoughtworks.xstream.converters.UnmarshallingContext;
+import edu.umd.cs.findbugs.annotations.CheckForNull;
 import edu.umd.cs.findbugs.annotations.NonNull;
 import hudson.Extension;
 import hudson.Functions;
@@ -68,6 +69,7 @@ import java.util.Collection;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Properties;
@@ -78,7 +80,7 @@ import java.util.concurrent.ConcurrentMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Future;
-import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 import java.util.regex.Pattern;
@@ -146,9 +148,37 @@ public class JCloudsCloud extends Cloud {
     @Deprecated
     private final transient String publicKey; // NOPMD - unused private member
 
-    private transient AtomicInteger pendingNodes;
-    /** Nodes currently being provisioned, per template name. */
-    private transient ConcurrentHashMap<String, AtomicInteger> pendingNodesByTemplate;
+    /**
+     * A provisioning, which has been planned, but whose agent has not been added to Jenkins yet.
+     * Its instance may already exist at the provider: jclouds only returns it, after it is running
+     * and its init script has finished. To count such an instance only once, every provisioning
+     * remembers the instances, which already existed in its template's group when it was planned.
+     * An instance, which is not among them and has no agent in Jenkins, may belong to the provisioning.
+     */
+    static final class InFlight {
+        private static final AtomicLong SEQUENCE = new AtomicLong();
+
+        /** The name of the template. */
+        final String template;
+        /**
+         * IDs of the instances in the template's group, when the provisioning was planned,
+         * or {@code null}, if they could not be determined. Then no instance is assigned to it.
+         */
+        final Set<String> knownIds;
+        /** Orders provisionings by the time they were planned. */
+        final long sequence = SEQUENCE.incrementAndGet();
+        /** {@code true} for a supplemental node, which does not count against the template's instance cap. */
+        final boolean supplemental;
+
+        InFlight(final String template, @CheckForNull final Set<String> knownIds, final boolean supplemental) {
+            this.template = template;
+            this.knownIds = knownIds;
+            this.supplemental = supplemental;
+        }
+    }
+
+    /** Provisionings in flight. */
+    private transient Set<InFlight> inFlight;
 
     public final String endPointUrl;
     public final String profile;
@@ -457,35 +487,174 @@ public class JCloudsCloud extends Cloud {
         }
     }
 
-    private synchronized void initPendingNodes() {
-        if (null == pendingNodes) {
-            pendingNodes = new AtomicInteger(0);
+    /**
+     * The capacity used by this cloud: Its instances and its provisionings in flight,
+     * each instance counted only once. Supplemental nodes count against the cloud's instance cap,
+     * but not against the instance caps of templates.
+     */
+    static final class Occupancy {
+        /** IDs of the running instances per template name. */
+        private final Map<String, Set<String>> ids;
+        /** Used capacity per template name. */
+        private final Map<String, Integer> used = new HashMap<>();
+        /** Used capacity of the whole cloud. */
+        private int total;
+
+        Occupancy(final Map<String, Set<String>> ids) {
+            this.ids = ids;
+        }
+
+        /**
+         * @param template A template name.
+         * @return The capacity used by the template, without supplemental nodes.
+         */
+        int of(final String template) {
+            return used.getOrDefault(template, 0);
+        }
+
+        /** @return The capacity used by the whole cloud. */
+        int total() {
+            return total;
+        }
+
+        /**
+         * @param template A template name.
+         * @return IDs of the running instances of the template.
+         */
+        Set<String> idsOf(final String template) {
+            return ids.getOrDefault(template, Collections.emptySet());
+        }
+
+        void add(final String template, final int count) {
+            add(template, count, count);
+        }
+
+        /**
+         * @param template A template name.
+         * @param forTemplate The capacity used, which counts against the template's cap.
+         * @param forCloud The capacity used, which counts against the cloud's cap.
+         */
+        void add(final String template, final int forTemplate, final int forCloud) {
+            used.merge(template, forTemplate, Integer::sum);
+            total += forCloud;
         }
     }
 
     /**
-     * @param tpl A template of this cloud.
-     * @return The counter of nodes currently being provisioned from {@code tpl}.
+     * Determines the capacity used by this cloud. Uses a single query of the cloud provider.
+     * An instance, which has no agent in Jenkins yet and is not a registered supplemental node,
+     * is assigned to a provisioning in flight of its
+     * template, if it did not exist when that provisioning was planned. Such an instance is then counted
+     * only once. Provisionings without an instance are counted additionally.
+     *
+     * @return The used capacity.
      */
-    private AtomicInteger pendingNodesFor(final JCloudsSlaveTemplate tpl) {
-        return pendingNodesByTemplate.computeIfAbsent(tpl.name, k -> new AtomicInteger(0));
+    Occupancy getOccupancy() {
+        final Occupancy ret = new Occupancy(getRunningInstanceIdsByTemplate());
+        // Instances, which are known not to belong to a provisioning in flight:
+        // agents of this cloud and supplemental nodes started by builds.
+        final Set<String> supplementalIds = getSupplementalInstanceIds(name);
+        final Set<String> agentIds = new HashSet<>(supplementalIds);
+        for (Node n : Jenkins.get().getNodes()) {
+            if (n instanceof JCloudsSlave && name.equals(((JCloudsSlave) n).getCloudName())) {
+                agentIds.add(((JCloudsSlave) n).getNodeId());
+            }
+        }
+        final Map<String, List<InFlight>> flights = new HashMap<>();
+        for (InFlight f : inFlight) {
+            flights.computeIfAbsent(f.template, k -> new ArrayList<>()).add(f);
+        }
+        final Set<String> names = new HashSet<>(ret.ids.keySet());
+        names.addAll(flights.keySet());
+        for (String t : names) {
+            final Set<String> ids = ret.idsOf(t);
+            final List<InFlight> tf = flights.getOrDefault(t, Collections.emptyList());
+            final Set<String> candidates = new HashSet<>(ids);
+            candidates.removeAll(agentIds);
+            // The most recently planned provisioning knows the most instances, so it is the most
+            // restrictive one and gets an instance first.
+            tf.sort(Comparator.comparingLong((InFlight f) -> f.sequence).reversed());
+            int matched = 0;
+            for (InFlight f : tf) {
+                if (null == f.knownIds) {
+                    continue;
+                }
+                final String id = candidates.stream()
+                        .filter(c -> !f.knownIds.contains(c))
+                        .findFirst()
+                        .orElse(null);
+                if (null != id) {
+                    candidates.remove(id);
+                    matched++;
+                }
+            }
+            // Every provisioning in flight counts once, with or without its instance. So the
+            // supplemental nodes can be subtracted for the template, without knowing their instances.
+            final int forCloud = ids.size() + tf.size() - matched;
+            final long supplementals =
+                    ids.stream().filter(supplementalIds::contains).count()
+                            + tf.stream().filter(f -> f.supplemental).count();
+            ret.add(t, forCloud - (int) supplementals, forCloud);
+        }
+        return ret;
+    }
+
+    /**
+     * Registers a provisioning in flight.
+     *
+     * @param tpl The template to be provisioned.
+     * @param knownIds IDs of the instances in the template's group right now, or {@code null}, if unknown.
+     * @return The registered provisioning. It must be removed with {@link #endFlight}, after its agent
+     * has been added to Jenkins or the provisioning has failed.
+     */
+    private InFlight startFlight(
+            final JCloudsSlaveTemplate tpl, @CheckForNull final Set<String> knownIds, final boolean supplemental) {
+        final InFlight ret = new InFlight(tpl.name, null == knownIds ? null : new HashSet<>(knownIds), supplemental);
+        inFlight.add(ret);
+        return ret;
+    }
+
+    /**
+     * Registers a provisioning in flight outside of a provisioning round, querying the cloud provider
+     * for the instances in the template's group. If that fails, the provisioning is registered without
+     * them, so it is counted until it ends.
+     *
+     * @param tpl The template to be provisioned.
+     * @param supplemental {@code true} for a supplemental node, which does not count against the
+     *                     template's instance cap.
+     * @return The registered provisioning. It must be removed with {@link #endFlight}.
+     */
+    InFlight startFlight(final JCloudsSlaveTemplate tpl, final boolean supplemental) {
+        Set<String> knownIds;
+        try {
+            knownIds = getRunningInstanceIdsByTemplate().getOrDefault(tpl.name, Set.of());
+        } catch (RuntimeException e) {
+            LOGGER.log(Level.FINE, "Could not list the instances of " + getName(), e);
+            knownIds = null;
+        }
+        return startFlight(tpl, knownIds, supplemental);
+    }
+
+    /**
+     * Removes a provisioning in flight.
+     *
+     * @param flight The provisioning.
+     */
+    void endFlight(final InFlight flight) {
+        inFlight.remove(flight);
     }
 
     /**
      * Finds the first template matching a label, which has not reached its own instance cap.
      *
      * @param label The label to be matched.
-     * @param running Number of running nodes per template name.
+     * @param occupancy The used capacity.
      * @return The template or {@code null} if no matching template has capacity left.
      */
-    private JCloudsSlaveTemplate getTemplateWithCapacity(final Label label, final Map<String, Integer> running) {
+    private JCloudsSlaveTemplate getTemplateWithCapacity(final Label label, final Occupancy occupancy) {
         for (JCloudsSlaveTemplate t : templates) {
-            if (label == null || label.matches(t.getLabelSet())) {
-                final int count =
-                        running.getOrDefault(t.name, 0) + pendingNodesFor(t).intValue();
-                if (t.hasCapacity(count)) {
-                    return t;
-                }
+            if ((label == null || label.matches(t.getLabelSet())) && t.hasCapacity(occupancy.of(t.name))) {
+                return t;
             }
         }
         return null;
@@ -508,14 +677,11 @@ public class JCloudsCloud extends Cloud {
      * @return {@link Capacity#OK} if a node can be provisioned, otherwise which cap is reached.
      */
     public Capacity checkCapacity(final JCloudsSlaveTemplate tpl) {
-        initPendingNodes();
-        final Map<String, Integer> running = getRunningNodesCountByTemplate();
-        final int total = running.values().stream().mapToInt(Integer::intValue).sum();
-        if (total + pendingNodes.intValue() >= instanceCap) {
+        final Occupancy occupancy = getOccupancy();
+        if (occupancy.total() >= instanceCap) {
             return Capacity.CLOUD_CAP_REACHED;
         }
-        if (!tpl.hasCapacity(
-                running.getOrDefault(tpl.name, 0) + pendingNodesFor(tpl).intValue())) {
+        if (!tpl.hasCapacity(occupancy.of(tpl.name))) {
             return Capacity.TEMPLATE_CAP_REACHED;
         }
         return Capacity.OK;
@@ -557,12 +723,11 @@ public class JCloudsCloud extends Cloud {
         this.trustAll = trustAll;
         this.groupPrefix = groupPrefix;
         readResolve();
-        initPendingNodes();
     }
 
     protected Object readResolve() {
-        if (null == pendingNodesByTemplate) {
-            pendingNodesByTemplate = new ConcurrentHashMap<>();
+        if (null == inFlight) {
+            inFlight = ConcurrentHashMap.newKeySet();
         }
         for (JCloudsSlaveTemplate tpl : templates) {
             tpl.setCloud(this);
@@ -723,36 +888,31 @@ public class JCloudsCloud extends Cloud {
     public Collection<NodeProvisioner.PlannedNode> provision(Cloud.CloudState state, int excessWorkload) {
         final Label label = state.getLabel();
         List<PlannedNode> plannedNodeList = new ArrayList<PlannedNode>();
-        Map<String, Integer> running = null;
-        int runningTotal = 0;
+        Occupancy occupancy = null;
 
         while (excessWorkload > 0
                 && !Jenkins.get().isQuietingDown()
                 && !Jenkins.get().isTerminating()) {
 
-            initPendingNodes();
-            if (null == running) {
-                running = getRunningNodesCountByTemplate();
-                runningTotal =
-                        running.values().stream().mapToInt(Integer::intValue).sum();
+            if (null == occupancy) {
+                occupancy = getOccupancy();
             }
-            // Planned nodes are counted as pending from now on until their provisioning is finished.
-            if ((runningTotal + pendingNodes.intValue()) >= instanceCap) {
+            if (occupancy.total() >= instanceCap) {
                 LOGGER.info(String.format(
                         "Instance cap of %s reached while adding capacity for label %s",
                         getName(), (label != null) ? label.toString() : "null"));
                 break; // maxed out
             }
-            final JCloudsSlaveTemplate tpl = getTemplateWithCapacity(label, running);
+            final JCloudsSlaveTemplate tpl = getTemplateWithCapacity(label, occupancy);
             if (null == tpl) {
                 LOGGER.info(String.format(
                         "Instance cap of all templates in %s reached while adding capacity for label %s",
                         getName(), (label != null) ? label.toString() : "null"));
                 break; // all matching templates maxed out
             }
-            final AtomicInteger pendingForTemplate = pendingNodesFor(tpl);
-            pendingNodes.incrementAndGet();
-            pendingForTemplate.incrementAndGet();
+            // Planned nodes are in flight from now on, until their agent is added to Jenkins.
+            final InFlight flight = startFlight(tpl, occupancy.idsOf(tpl.name), false);
+            occupancy.add(tpl.name, 1);
 
             final ProvisioningActivity.Id provisioningId = new ProvisioningActivity.Id(this.name, tpl.name);
 
@@ -764,11 +924,11 @@ public class JCloudsCloud extends Cloud {
                         JCloudsSlave jcloudsSlave;
                         try {
                             jcloudsSlave = tpl.provisionSlave(StreamTaskListener.fromStdout(), provisioningId);
+                            // Once added, the agent's instance is counted as running.
+                            Jenkins.get().addNode(jcloudsSlave);
                         } finally {
-                            pendingForTemplate.decrementAndGet();
-                            pendingNodes.decrementAndGet();
+                            endFlight(flight);
                         }
-                        Jenkins.get().addNode(jcloudsSlave);
 
                         /* Cloud instances may have a long init script. If we declare the provisioning complete by returning
                         without the connect operation, NodeProvisioner may decide that it still wants one more instance,
@@ -780,8 +940,7 @@ public class JCloudsCloud extends Cloud {
                     }
                 });
             } catch (RuntimeException e) {
-                pendingForTemplate.decrementAndGet();
-                pendingNodes.decrementAndGet();
+                endFlight(flight);
                 throw e;
             }
             plannedNodeList.add(new TrackedPlannedNode(provisioningId, tpl.getNumExecutors(), future));
@@ -955,17 +1114,22 @@ public class JCloudsCloud extends Cloud {
         final ProvisioningActivity.Id provisioningId = new ProvisioningActivity.Id(this.name, t.name);
         final CloudStatistics.ProvisioningListener stats = CloudStatistics.ProvisioningListener.get();
         stats.onStarted(provisioningId);
-        final JCloudsSlave node;
+        final InFlight flight = startFlight(t, false);
         try {
-            node = t.provisionSlave(listener, provisioningId);
-        } catch (IOException | RuntimeException e) {
-            stats.onFailure(provisioningId, e);
-            throw e;
+            final JCloudsSlave node;
+            try {
+                node = t.provisionSlave(listener, provisioningId);
+            } catch (IOException | RuntimeException e) {
+                stats.onFailure(provisioningId, e);
+                throw e;
+            }
+            // cloud-stats expects onComplete before the node is added to Jenkins
+            stats.onComplete(provisioningId, node);
+            Jenkins.get().addNode(node);
+            return node;
+        } finally {
+            endFlight(flight);
         }
-        // cloud-stats expects onComplete before the node is added to Jenkins
-        stats.onComplete(provisioningId, node);
-        Jenkins.get().addNode(node);
-        return node;
     }
 
     /**
@@ -994,16 +1158,8 @@ public class JCloudsCloud extends Cloud {
 
         final Capacity capacity = checkCapacity(t);
         if (capacity == Capacity.OK) {
-            final AtomicInteger pendingForTemplate = pendingNodesFor(t);
-            try {
-                pendingNodes.incrementAndGet();
-                pendingForTemplate.incrementAndGet();
-                JCloudsSlave node = doProvisionFromTemplate(t);
-                rsp.sendRedirect2(req.getContextPath() + "/computer/" + node.getNodeName());
-            } finally {
-                pendingForTemplate.decrementAndGet();
-                pendingNodes.decrementAndGet();
-            }
+            JCloudsSlave node = doProvisionFromTemplate(t);
+            rsp.sendRedirect2(req.getContextPath() + "/computer/" + node.getNodeName());
         } else if (capacity == Capacity.CLOUD_CAP_REACHED) {
             sendError(String.format("Instance cap of %s reached", getName()), req, rsp);
         } else {
@@ -1028,6 +1184,17 @@ public class JCloudsCloud extends Cloud {
      */
     public Map<String, Integer> getRunningNodesCountByTemplate() {
         final Map<String, Integer> ret = new HashMap<>();
+        getRunningInstanceIdsByTemplate().forEach((t, ids) -> ret.put(t, ids.size()));
+        return ret;
+    }
+
+    /**
+     * Determine the IDs of the instances currently running for each template of this cloud.
+     * Uses a single query of the cloud provider.
+     * @return IDs of the running instances per template name. Templates without running instances are missing.
+     */
+    Map<String, Set<String>> getRunningInstanceIdsByTemplate() {
+        final Map<String, Set<String>> ret = new HashMap<>();
 
         for (ComputeMetadata cm : getCompute().listNodes()) {
             if (NodeMetadata.class.isInstance(cm)) {
@@ -1037,7 +1204,7 @@ public class JCloudsCloud extends Cloud {
                 if (getTemplate(nodeGroup) != null
                         && !nm.getStatus().equals(NodeMetadata.Status.SUSPENDED)
                         && !nm.getStatus().equals(NodeMetadata.Status.TERMINATED)) {
-                    ret.merge(nodeGroup, 1, Integer::sum);
+                    ret.computeIfAbsent(nodeGroup, k -> new HashSet<>()).add(nm.getId());
                 }
             }
         }
@@ -1428,6 +1595,22 @@ public class JCloudsCloud extends Cloud {
             oldList.addAll(newList);
             supplementalsToCheck.put(build, oldList);
         }
+    }
+
+    /**
+     * @param cloudName The name of a cloud.
+     * @return IDs of the instances of supplemental nodes of running builds in that cloud.
+     */
+    static synchronized Set<String> getSupplementalInstanceIds(final String cloudName) {
+        final Set<String> ret = new HashSet<>();
+        for (List<RunningNode> nodes : supplementalsToCheck.values()) {
+            for (RunningNode rn : nodes) {
+                if (cloudName.equals(rn.getCloudName()) && null != rn.getNodeId()) {
+                    ret.add(rn.getNodeId());
+                }
+            }
+        }
+        return ret;
     }
 
     static void unregisterSupplementalCleanup(Run<?, ?> build) {

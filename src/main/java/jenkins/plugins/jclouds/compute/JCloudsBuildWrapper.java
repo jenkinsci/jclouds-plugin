@@ -35,6 +35,7 @@ import java.io.IOException;
 import java.io.PrintStream;
 import java.io.Serializable;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -173,13 +174,30 @@ public class JCloudsBuildWrapper extends SimpleBuildWrapper implements Serializa
             throw new AbortException(String.format("Instance cap for cloud %s reached.", failedCloud));
         }
 
+        // Supplemental nodes count against the instance caps while they are created. Their provisionings
+        // stay in flight, until the nodes are registered as supplemental nodes of this build.
+        final List<Runnable> endFlights = Collections.synchronizedList(new ArrayList<>());
         Iterable<NodePlan> nodePlans = Iterables.transform(instancesToRun, new Function<InstancesToRun, NodePlan>() {
 
             public NodePlan apply(InstancesToRun instance) {
                 String cloudName = instance.cloudName;
                 String templateName = initialEnvironment.expand(instance.getActualTemplateName());
-                Supplier<JCloudsNodeMetadata> nodeSupplier =
-                        JCloudsCloud.getByName(cloudName).getTemplate(templateName);
+                final JCloudsCloud cloud = JCloudsCloud.getByName(cloudName);
+                final JCloudsSlaveTemplate template = cloud.getTemplate(templateName);
+                Supplier<JCloudsNodeMetadata> nodeSupplier = () -> {
+                    final JCloudsCloud.InFlight flight = cloud.startFlight(template, true);
+                    JCloudsNodeMetadata ret = null;
+                    try {
+                        ret = template.get();
+                        return ret;
+                    } finally {
+                        if (null == ret) {
+                            cloud.endFlight(flight);
+                        } else {
+                            endFlights.add(() -> cloud.endFlight(flight));
+                        }
+                    }
+                };
                 return new NodePlan(cloudName, templateName, instance.count, instance.shouldSuspend, nodeSupplier);
             }
         });
@@ -191,10 +209,19 @@ public class JCloudsBuildWrapper extends SimpleBuildWrapper implements Serializa
                 MoreExecutors.listeningDecorator(Computer.threadPoolForRemoting), logger, terminateNodes);
 
         // Start supplemental nodes. This blocks until all nodes are started or an error occurs.
-        final Iterable<RunningNode> runningNodes = provisioner.apply(nodePlans);
+        final Iterable<RunningNode> runningNodes;
+        try {
+            runningNodes = provisioner.apply(nodePlans);
+            if (Iterables.size(runningNodes) > 0) {
+                // register nodes for termination if build gets aborted
+                JCloudsCloud.registerSupplementalCleanup(build, runningNodes);
+            }
+        } finally {
+            synchronized (endFlights) {
+                endFlights.forEach(Runnable::run);
+            }
+        }
         if (Iterables.size(runningNodes) > 0) {
-            // register nodes for termination if build gets aborted
-            JCloudsCloud.registerSupplementalCleanup(build, runningNodes);
             // publish env vars selected by publishMeta to supplemental nodes
             Map<String, String> metaData = new HashMap();
             for (String k : Util.fixNull(publishMeta).split(" +")) {
@@ -245,7 +272,8 @@ public class JCloudsBuildWrapper extends SimpleBuildWrapper implements Serializa
         final Cloud c = cl.getByName(cloudName);
         if (null != c && c instanceof JCloudsCloud) {
             JCloudsCloud jc = (JCloudsCloud) c;
-            return jc.getRunningNodesCount() + numOfNewInstances >= jc.instanceCap;
+            // Includes provisionings in flight, so the new instances must fit in addition to them.
+            return jc.getOccupancy().total() + numOfNewInstances > jc.instanceCap;
         }
         return false;
     }

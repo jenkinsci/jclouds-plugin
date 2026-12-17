@@ -334,6 +334,13 @@ public class JCloudsSlave extends AbstractCloudSlave implements TrackedItem {
      *
      * @return {@link NodeMetadata}
      */
+    /**
+     * @return The provider's ID of the instance of this agent.
+     */
+    String getNodeId() {
+        return nodeId;
+    }
+
     public NodeMetadata getNodeMetaData() {
         if (this.nodeMetaData == null) {
             final ComputeService compute = JCloudsCloud.getByName(cloudName).getCompute();
