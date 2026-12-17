@@ -288,6 +288,25 @@ class ReclaimIdleAgentsTest {
     }
 
     @Test
+    void testReclaimWithoutDelay(JenkinsRule j) throws Exception {
+        final JCloudsCloud c = createCloud(j, 1, true);
+        addTemplates(c, 0);
+        startAgent(j, c, "tpl-a", "a");
+        c.setNoDelayProvisioning(true);
+        final FreeStyleProject waiting = queueBuild(j, "b");
+
+        // Without any periodic provisioning round: the idle agent is terminated and its capacity used at once.
+        awaitCondition(
+                () -> agents(j, "tpl-a").isEmpty() && c.getOccupancy().of("tpl-b") == 1,
+                "agent of tpl-a replaced by one of tpl-b");
+        // Repeated provisioning rounds terminate nothing else and plan no further agent.
+        Thread.sleep(3000);
+        assertThat(c.getOccupancy().total(), equalTo(1));
+        assertThat(c.getReservedSlots(label("b")), equalTo(0));
+        j.jenkins.getQueue().cancel(waiting);
+    }
+
+    @Test
     void testConfigRoundtrip(JenkinsRule j) throws Exception {
         TestHelper.createTestCloudWithTemplate(j, "foo");
         JCloudsCloud.getByName("foo").setReclaimIdleAgents(true);

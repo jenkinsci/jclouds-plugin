@@ -1,0 +1,12 @@
+<div>
+    If enabled, agents of this cloud are provisioned as soon as builds are waiting for them:
+    one agent for each waiting build, up to the instance caps.
+    <p>
+    Without this option, Jenkins' standard strategy is used. It bases its decision on averages of the
+    queue length, so with several waiting builds it requests further agents only gradually,
+    which may take several minutes.
+    <p>
+    Clouds with this option are consulted in their configured order. To spread the load over them
+    randomly instead, start Jenkins with the system property
+    <code>jenkins.plugins.jclouds.compute.NoDelayProvisionerStrategy.shuffleClouds=true</code>.
+</div>
