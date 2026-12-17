@@ -1,6 +1,7 @@
 ## Changelog
 
 ### Version 2.48 (unreleased)
+- Count instances being created only once against the instance caps ([#365](https://github.com/jenkinsci/jclouds-plugin/pull/365))
 - Add an instance cap per agent template ([#362](https://github.com/jenkinsci/jclouds-plugin/pull/362))
 - Add "Remove prefix" and content type options to the blobstore publisher ([#361](https://github.com/jenkinsci/jclouds-plugin/pull/361))
 - Close the SSH connection when a jclouds agent disconnects ([#360](https://github.com/jenkinsci/jclouds-plugin/pull/360))
