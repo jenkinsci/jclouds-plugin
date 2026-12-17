@@ -19,6 +19,9 @@ import hudson.slaves.Cloud;
 import hudson.slaves.NodeProvisioner.PlannedNode;
 import hudson.slaves.RetentionStrategy;
 import hudson.util.OneShotEvent;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
@@ -33,6 +36,7 @@ import org.jenkinsci.plugins.cloudstats.ProvisioningActivity;
 import org.jenkinsci.plugins.cloudstats.TrackedPlannedNode;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.jvnet.hudson.test.JenkinsRule;
 import org.jvnet.hudson.test.TestBuilder;
 import org.jvnet.hudson.test.junit.jupiter.WithJenkins;
@@ -46,6 +50,14 @@ import org.jvnet.hudson.test.junit.jupiter.WithJenkins;
  */
 @WithJenkins
 class ReclaimIdleAgentsTest {
+
+    @TempDir
+    Path tmp;
+
+    /** @return A new directory for an agent's file system root. */
+    private String agentDir() throws IOException {
+        return Files.createTempDirectory(tmp, "agent").toString();
+    }
 
     private static final String CLOUD = "stubcloud";
 
@@ -387,18 +399,18 @@ class ReclaimIdleAgentsTest {
     }
 
     /** Creates a node in the stub provider and an online agent for it in Jenkins. */
-    private static JCloudsSlave startAgent(JenkinsRule j, JCloudsCloud c, String templateName, String labels)
+    private JCloudsSlave startAgent(JenkinsRule j, JCloudsCloud c, String templateName, String labels)
             throws Exception {
         return startAgent(j, c, templateName, labels, 5);
     }
 
-    private static JCloudsSlave startAgent(
+    private JCloudsSlave startAgent(
             JenkinsRule j, JCloudsCloud c, String templateName, String labels, Integer retentionTime) throws Exception {
         final NodeMetadata md = startNodes(c, templateName, 1).get(0);
         final JCloudsSlave agent = new JCloudsSlave(
                 new ProvisioningActivity.Id(CLOUD, templateName),
                 CLOUD,
-                j.createTmpDir().getPath(),
+                agentDir(),
                 md,
                 labels,
                 "Description",
