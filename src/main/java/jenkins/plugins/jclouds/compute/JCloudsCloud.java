@@ -202,6 +202,8 @@ public class JCloudsCloud extends Cloud {
     private final boolean trustAll;
     /** Terminate idle agents of other templates, if the instance cap prevents provisioning. */
     private boolean reclaimIdleAgents;
+    /** Provision agents as soon as builds wait for them, see {@link NoDelayProvisionerStrategy}. */
+    private boolean noDelayProvisioning;
 
     /** How long capacity freed by terminating idle agents stays reserved for the label it was freed for. */
     static final long RESERVATION_TIMEOUT = TimeUnit.MINUTES.toMillis(15);
@@ -252,6 +254,19 @@ public class JCloudsCloud extends Cloud {
     @DataBoundSetter
     public void setReclaimIdleAgents(final boolean reclaimIdleAgents) {
         this.reclaimIdleAgents = reclaimIdleAgents;
+    }
+
+    /**
+     * @return {@code true}, if agents are provisioned as soon as builds wait for them, instead of
+     * Jenkins' gradual standard strategy.
+     */
+    public boolean isNoDelayProvisioning() {
+        return noDelayProvisioning;
+    }
+
+    @DataBoundSetter
+    public void setNoDelayProvisioning(final boolean noDelayProvisioning) {
+        this.noDelayProvisioning = noDelayProvisioning;
     }
 
     public boolean getTrustAll() {
@@ -741,7 +756,13 @@ public class JCloudsCloud extends Cloud {
             jc.setTemporaryOfflineCause(OfflineCause.create(Messages._RECLAIMED_CAUSE(label.toString())));
             node.setPendingDelete(true);
             reserve(label, jc.getName());
-            Computer.threadPoolForRemoting.submit(() -> jc.deleteSlave(true));
+            Computer.threadPoolForRemoting.submit(() -> {
+                jc.deleteSlave(true);
+                if (noDelayProvisioning) {
+                    // Use the freed capacity without waiting for the next periodic provisioning round.
+                    label.nodeProvisioner.suggestReviewNow();
+                }
+            });
             reclaimed++;
         }
         return reclaimed;
