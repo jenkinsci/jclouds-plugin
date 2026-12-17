@@ -1,7 +1,7 @@
 ## Changelog
 
 ### Version 2.48 (unreleased)
-- Add the cloud option "Provision agents without delay" (based on the NoDelayProvisionerStrategy of the Kubernetes plugin, thanks to [@runzexia](https://github.com/runzexia))
+- Add the cloud option "Provision agents without delay" (based on the NoDelayProvisionerStrategy of the Kubernetes plugin, thanks to [@runzexia](https://github.com/runzexia)) ([#367](https://github.com/jenkinsci/jclouds-plugin/pull/367))
 - Terminate idle agents of other templates when the instance cap is reached ([#366](https://github.com/jenkinsci/jclouds-plugin/pull/366))
 - Count instances being created only once against the instance caps ([#365](https://github.com/jenkinsci/jclouds-plugin/pull/365))
 - Add an instance cap per agent template ([#362](https://github.com/jenkinsci/jclouds-plugin/pull/362))
