@@ -20,6 +20,9 @@ import hudson.slaves.Cloud;
 import hudson.slaves.ComputerLauncher;
 import hudson.slaves.NodeProvisioner.PlannedNode;
 import hudson.util.OneShotEvent;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
@@ -34,6 +37,7 @@ import jenkins.plugins.jclouds.internal.CredentialsHelper;
 import org.jclouds.compute.domain.NodeMetadata;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.jvnet.hudson.test.JenkinsRule;
 import org.jvnet.hudson.test.junit.jupiter.WithJenkins;
 
@@ -47,6 +51,14 @@ import org.jvnet.hudson.test.junit.jupiter.WithJenkins;
  */
 @WithJenkins
 class InFlightCountingTest {
+
+    @TempDir
+    Path tmp;
+
+    /** @return A new directory for an agent's file system root. */
+    private String agentDir() throws IOException {
+        return Files.createTempDirectory(tmp, "agent").toString();
+    }
 
     private static final String CLOUD = "stubcloud";
 
@@ -263,8 +275,7 @@ class InFlightCountingTest {
     @Test
     void testAddedAgentCountsOnce(JenkinsRule j) throws Exception {
         final JCloudsCloud c = createCloud(j, 2);
-        final CreatingTemplate t =
-                template(c, 0, j.createComputerLauncher(null), j.createTmpDir().getPath());
+        final CreatingTemplate t = template(c, 0, j.createComputerLauncher(null), agentDir());
         t.createPermits.release(1);
         release.signal();
 
