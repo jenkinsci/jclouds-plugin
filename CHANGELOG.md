@@ -1,6 +1,7 @@
 ## Changelog
 
 ### Version 2.48 (unreleased)
+- Close uploaded files and limit waiting for the checksum in blobstore uploads ([#370](https://github.com/jenkinsci/jclouds-plugin/pull/370))
 - Don't terminate busy agents marked for deletion, and say so in the UI ([#368](https://github.com/jenkinsci/jclouds-plugin/pull/368))
 - Add the cloud option "Provision agents without delay" (based on the NoDelayProvisionerStrategy of the Kubernetes plugin, thanks to [@runzexia](https://github.com/runzexia)) ([#367](https://github.com/jenkinsci/jclouds-plugin/pull/367))
 - Terminate idle agents of other templates when the instance cap is reached ([#366](https://github.com/jenkinsci/jclouds-plugin/pull/366))
