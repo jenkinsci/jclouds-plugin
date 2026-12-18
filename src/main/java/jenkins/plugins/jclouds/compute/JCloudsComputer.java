@@ -87,13 +87,17 @@ public class JCloudsComputer extends AbstractCloudComputer<JCloudsSlave> impleme
      * be performed at the next run of {@link JCloudsCleanupThread}.
      * If called again after already being marked, the deletion is
      * performed immediately.
+     * A busy agent is deleted only after its build has finished. Its offline reason says so,
+     * and the response shows the agent's page, so the user notices.
      */
     @Override
     @POST
     public HttpResponse doDoDelete() throws IOException {
         Jenkins.get().checkPermission(Cloud.PROVISION);
         recordTermination();
-        setTemporaryOfflineCause(OfflineCause.create(Messages._DELETED_CAUSE()));
+        final boolean busy = !isIdle();
+        setTemporaryOfflineCause(
+                OfflineCause.create(busy ? Messages._DELETED_WHEN_IDLE_CAUSE() : Messages._DELETED_CAUSE()));
 
         final JCloudsSlave node = getNode();
         if (null != node) {
@@ -105,7 +109,7 @@ public class JCloudsComputer extends AbstractCloudComputer<JCloudsSlave> impleme
                 node.setPendingDelete(true);
             }
         }
-        return new HttpRedirect("..");
+        return new HttpRedirect(busy ? "." : "..");
     }
 
     /**
