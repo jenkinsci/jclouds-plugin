@@ -7,6 +7,7 @@ import static jenkins.plugins.jclouds.compute.StubAgents.createCloud;
 import static jenkins.plugins.jclouds.compute.StubAgents.registered;
 import static jenkins.plugins.jclouds.compute.StubAgents.status;
 import static org.hamcrest.MatcherAssert.assertThat;
+import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.not;
 import static org.hamcrest.Matchers.notNullValue;
@@ -25,8 +26,10 @@ import hudson.util.OneShotEvent;
 import java.net.URL;
 import java.util.concurrent.Future;
 import jenkins.model.Jenkins;
+import jenkins.plugins.jclouds.cli.Messages;
 import org.htmlunit.HttpMethod;
 import org.htmlunit.WebRequest;
+import org.htmlunit.WebResponse;
 import org.jclouds.compute.domain.NodeMetadata;
 import org.junit.jupiter.api.Test;
 import org.jvnet.hudson.test.JenkinsRule;
@@ -74,9 +77,11 @@ class JCloudsComputerTest {
         final JCloudsSlave agent = agent(j, c).online();
         security(j);
 
-        assertThat(delete(j, "provisioner", agent), equalTo(200));
+        // An idle agent: Back to the list of agents.
+        assertThat(redirect(j, "provisioner", agent), equalTo(new URL(j.getURL(), "computer/")));
         assertTrue(agent.isPendingDelete());
         assertTrue(computer(agent).isTemporarilyOffline());
+        assertThat(computer(agent).getOfflineCauseReason(), equalTo(Messages.DELETED_CAUSE()));
         assertThat(registered(j, agent), notNullValue());
         assertThat(status(c, agent), equalTo(NodeMetadata.Status.RUNNING));
 
@@ -103,10 +108,20 @@ class JCloudsComputerTest {
         final Future<FreeStyleBuild> build = p.scheduleBuild2(0);
         awaitCondition(() -> !computer(agent).isIdle(), "build running on the agent");
 
-        // Even clicking "Delete agent" a second time does not kill a busy agent.
+        // Even clicking "Delete agent" a second time does not kill a busy agent. Both times, the agent's page
+        // shows that it will be removed after its build.
         security(j);
-        assertThat(delete(j, "provisioner", agent), equalTo(200));
-        assertThat(delete(j, "provisioner", agent), equalTo(200));
+        final URL page = new URL(j.getURL(), "computer/" + agent.getNodeName() + "/");
+        assertThat(redirect(j, "provisioner", agent), equalTo(page));
+        assertThat(computer(agent).getOfflineCauseReason(), equalTo(Messages.DELETED_WHEN_IDLE_CAUSE()));
+        assertThat(
+                j.createWebClient()
+                        .login("provisioner")
+                        .goTo("computer/" + agent.getNodeName() + "/")
+                        .asNormalizedText(),
+                containsString(Messages.DELETED_WHEN_IDLE_CAUSE()));
+        assertThat(redirect(j, "provisioner", agent), equalTo(page));
+        assertThat(computer(agent).getOfflineCauseReason(), equalTo(Messages.DELETED_WHEN_IDLE_CAUSE()));
         computer(agent).deleteSlave();
 
         assertTrue(agent.isPendingDelete());
@@ -138,12 +153,22 @@ class JCloudsComputerTest {
 
     /** Clicks "Delete agent" as the given user. */
     private static int delete(JenkinsRule j, String user, JCloudsSlave agent) throws Exception {
+        final int status = click(j, user, agent).getStatusCode();
+        return 302 == status ? 200 : status;
+    }
+
+    /** Clicks "Delete agent" as the given user, and returns where it redirects to. */
+    private static URL redirect(JenkinsRule j, String user, JCloudsSlave agent) throws Exception {
+        final WebResponse rsp = click(j, user, agent);
+        assertThat(rsp.getStatusCode(), equalTo(302));
+        return new URL(url(j, agent), rsp.getResponseHeaderValue("Location"));
+    }
+
+    private static WebResponse click(JenkinsRule j, String user, JCloudsSlave agent) throws Exception {
         final JenkinsRule.WebClient wc = j.createWebClient().login(user);
         wc.setThrowExceptionOnFailingStatusCode(false);
-        // The response redirects to the list of agents, which the user may not see.
+        // Not following the redirect, so its target can be checked.
         wc.getOptions().setRedirectEnabled(false);
-        final int status = wc.loadWebResponse(wc.addCrumb(new WebRequest(url(j, agent), HttpMethod.POST)))
-                .getStatusCode();
-        return 302 == status ? 200 : status;
+        return wc.loadWebResponse(wc.addCrumb(new WebRequest(url(j, agent), HttpMethod.POST)));
     }
 }
