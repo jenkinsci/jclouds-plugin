@@ -69,7 +69,7 @@ public class RunningNode implements Serializable {
                 NodeMetadata md = c.getCompute().getNodeMetadata(nodeId);
                 nodeInstanceAddress = JCloudsLauncher.getConnectionAddress(md, logger, preferredAddress);
             } else {
-                LOGGER.severe("Should not happen: No cloud named \"%s\" found".format(cloud));
+                LOGGER.severe(String.format("Should not happen: No cloud named \"%s\" found", cloud));
             }
         }
     }
