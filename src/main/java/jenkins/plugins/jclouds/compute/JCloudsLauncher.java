@@ -135,44 +135,71 @@ public class JCloudsLauncher extends ComputerLauncher {
 
     /**
      * Get the potential address to connect to, opting for public first and then private.
+     * Empty addresses are ignored.
      * @param nodeMetadata The meta data of the configured node.
      * @param logger Reference to a PrintStream for logging purposes.
      * @param preferredAddress An optional String, containing an address/prefix expression which will be used for matching.
+     *                         If it is invalid or matches no address, the simple selection is used.
      * @return A String containing the IP address to connect to.
+     * @throws IllegalStateException if the node has no address.
      */
     public static String getConnectionAddress(
             NodeMetadata nodeMetadata, PrintStream logger, final String preferredAddress) {
+        final List<String> publicAddrs = nonEmpty(nodeMetadata.getPublicAddresses());
+        final List<String> privateAddrs = nonEmpty(nodeMetadata.getPrivateAddresses());
         if (null != preferredAddress && !preferredAddress.isEmpty()) {
             LOGGER.info("preferredAddress is " + preferredAddress);
+            CIDRUtils cu = null;
             try {
-                CIDRUtils cu = new CIDRUtils(preferredAddress);
-                List<String> addrs = new ArrayList<>();
-                addrs.addAll(nodeMetadata.getPublicAddresses());
-                addrs.addAll(nodeMetadata.getPrivateAddresses());
+                cu = new CIDRUtils(preferredAddress);
+            } catch (UnknownHostException | IllegalArgumentException x) {
+                log(logger, "Invalid preferred address " + preferredAddress + ": " + x.getMessage());
+            }
+            if (null != cu) {
+                final List<String> addrs = new ArrayList<>(publicAddrs);
+                addrs.addAll(privateAddrs);
                 for (final String addr : addrs) {
-                    if (null != addr && !addr.isEmpty() && cu.isInRange(addr)) {
-                        LOGGER.info(addr + " matches against " + preferredAddress);
-                        return addr;
+                    try {
+                        if (cu.isInRange(addr)) {
+                            LOGGER.info(addr + " matches against " + preferredAddress);
+                            return addr;
+                        }
+                        LOGGER.info(addr + " does NOT match against " + preferredAddress);
+                    } catch (UnknownHostException | IllegalArgumentException x) {
+                        // Not an IP address, e.g. a host name.
+                        LOGGER.info(addr + " is not an IP address, so it cannot match against " + preferredAddress);
                     }
-                    LOGGER.info(addr + " does NOT match against " + preferredAddress);
-                }
-            } catch (UnknownHostException x) {
-                if (null != logger) {
-                    logger.println("Error during address match: " + x.getMessage());
                 }
             }
-            if (null != logger) {
-                logger.println("Unable to match any address against " + preferredAddress
-                        + ". Falling back to simple selection.");
+            log(
+                    logger,
+                    "Unable to match any address against " + preferredAddress + ". Falling back to simple selection.");
+        }
+        if (!publicAddrs.isEmpty()) {
+            return publicAddrs.get(0);
+        }
+        if (!privateAddrs.isEmpty()) {
+            log(logger, "No public addresses found, so using private address.");
+            return privateAddrs.get(0);
+        }
+        throw new IllegalStateException("Node " + nodeMetadata.getName() + " has no IP address (yet)");
+    }
+
+    private static List<String> nonEmpty(final Iterable<String> addrs) {
+        final List<String> ret = new ArrayList<>();
+        if (null != addrs) {
+            for (final String addr : addrs) {
+                if (null != addr && !addr.isEmpty()) {
+                    ret.add(addr);
+                }
             }
         }
-        if (nodeMetadata.getPublicAddresses().size() > 0) {
-            return nodeMetadata.getPublicAddresses().iterator().next();
-        } else {
-            if (null != logger) {
-                logger.println("No public addresses found, so using private address.");
-            }
-            return nodeMetadata.getPrivateAddresses().iterator().next();
+        return ret;
+    }
+
+    private static void log(final PrintStream logger, final String msg) {
+        if (null != logger) {
+            logger.println(msg);
         }
     }
 
