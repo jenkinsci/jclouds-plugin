@@ -45,11 +45,11 @@ import java.security.DigestInputStream;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.Properties;
-import java.util.Set;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 import jenkins.model.Jenkins;
 import jenkins.plugins.jclouds.internal.CredentialsHelper;
+import jenkins.plugins.jclouds.internal.IdValidation;
 import jenkins.plugins.jclouds.internal.LocationHelper;
 import jenkins.plugins.jclouds.modules.JenkinsConfigurationModule;
 import org.jclouds.Constants;
@@ -498,26 +498,14 @@ public class BlobStoreProfile implements Describable<BlobStoreProfile> {
                 return FormValidation.ok("No location configured. jclouds automatically will choose one.");
             }
 
-            FormValidation res = FormValidation.error("Invalid Location Id, please check the value and try again.");
             try (BlobStoreContext ctx = ctx(provider, credId, url, true)) {
-                Set<? extends Location> locations = ctx.getBlobStore().listAssignableLocations();
-                for (Location location : locations) {
-                    if (!location.getId().equals(testLoc)) {
-                        if (location.getId().contains(testLoc)) {
-                            return FormValidation.warning("Sorry cannot find the location id, " + "Did you mean: "
-                                    + location.getId() + "?\n" + location);
-                        }
-                    } else {
-                        return FormValidation.ok("Location Id is valid.");
-                    }
-                }
+                return IdValidation.validate(
+                        "Location Id", testLoc, ctx.getBlobStore().listAssignableLocations(), Location::getId);
             } catch (Exception ex) {
-                res = FormValidation.error(
-                        "Unable to check the location id, "
-                                + "please check if the credentials you provided are correct.",
+                return FormValidation.error(
+                        "Unable to check the location id, please check if the credentials you provided are correct.",
                         ex);
             }
-            return res;
         }
     }
 

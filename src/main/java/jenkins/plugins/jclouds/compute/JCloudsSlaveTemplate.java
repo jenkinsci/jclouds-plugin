@@ -1081,7 +1081,6 @@ public class JCloudsSlaveTemplate implements Describable<JCloudsSlaveTemplate>, 
         public FormValidation doValidateLocationId(
                 @QueryParameter String cloudName, @QueryParameter String locationId) {
             Jenkins.get().checkPermission(Jenkins.ADMINISTER);
-            Jenkins.get().checkPermission(Jenkins.ADMINISTER);
             JCloudsCloud c = JCloudsCloud.getByName(cloudName);
             if (null == c) {
                 return FormValidation.error("Unable to find parent cloud");

@@ -93,6 +93,7 @@ import jenkins.plugins.jclouds.cli.CliMessages;
 import jenkins.plugins.jclouds.cli.Messages;
 import jenkins.plugins.jclouds.compute.internal.RunningNode;
 import jenkins.plugins.jclouds.internal.CredentialsHelper;
+import jenkins.plugins.jclouds.internal.IdValidation;
 import jenkins.plugins.jclouds.internal.LocationHelper;
 import jenkins.plugins.jclouds.internal.SSHPublicKeyExtractor;
 import jenkins.plugins.jclouds.modules.JenkinsConfigurationModule;
@@ -381,25 +382,13 @@ public class JCloudsCloud extends Cloud {
         }
         // Remove empty text/whitespace from the fields.
         locationId = Util.fixEmptyAndTrim(locationId);
-        FormValidation result = FormValidation.error("Invalid Location Id, please check the value and try again.");
         try (ComputeServiceContext ctx = ctx(providerName, cloudCredentialsId, endPointUrl, zones, trustAll)) {
-            Set<? extends Location> locations = ctx.getComputeService().listAssignableLocations();
-            for (Location location : locations) {
-                if (!location.getId().equals(locationId)) {
-                    if (location.getId().contains(locationId)) {
-                        return FormValidation.warning("Sorry cannot find the location id, " + "Did you mean: "
-                                + location.getId() + "?\n" + location);
-                    }
-                } else {
-                    return FormValidation.ok("Location Id is valid.");
-                }
-            }
+            return IdValidation.validate(
+                    "Location Id", locationId, ctx.getComputeService().listAssignableLocations(), Location::getId);
         } catch (Exception ex) {
-            result = FormValidation.error(
-                    "Unable to check the location id, " + "please check if the credentials you provided are correct.",
-                    ex);
+            return FormValidation.error(
+                    "Unable to check the location id, please check if the credentials you provided are correct.", ex);
         }
-        return result;
     }
 
     // Delegated here from JCloudsSlaveTemplate
@@ -414,24 +403,12 @@ public class JCloudsCloud extends Cloud {
         // Remove empty text/whitespace from the fields.
         imageId = Util.fixEmptyAndTrim(imageId);
         try (ComputeServiceContext ctx = ctx(providerName, cloudCredentialsId, endPointUrl, zones, trustAll)) {
-            final Set<? extends Image> images = ctx.getComputeService().listImages();
-            if (images != null) {
-                for (final Image image : images) {
-                    if (!image.getId().equals(imageId)) {
-                        if (image.getId().contains(imageId)) {
-                            return FormValidation.warning("Sorry cannot find the image id, " + "Did you mean: "
-                                    + image.getId() + "?\n" + image);
-                        }
-                    } else {
-                        return FormValidation.ok("Image Id is valid.");
-                    }
-                }
-            }
+            return IdValidation.validate(
+                    "Image Id", imageId, ctx.getComputeService().listImages(), Image::getId);
         } catch (Exception ex) {
             return FormValidation.error(
-                    "Unable to check the image id, " + "please check if the clouds credentials.", ex);
+                    "Unable to check the image id, please check if the credentials you provided are correct.", ex);
         }
-        return FormValidation.error("Invalid Image Id, please check the value and try again.");
     }
 
     // Delegated here from JCloudsSlaveTemplate
@@ -446,24 +423,13 @@ public class JCloudsCloud extends Cloud {
         if (null == hardwareId) {
             return FormValidation.error("Hardware Id should not be empty");
         }
-        FormValidation result = FormValidation.error("Invalid Hardware Id, please check the value and try again.");
         try (ComputeServiceContext ctx = ctx(providerName, cloudCredentialsId, endPointUrl, zones, trustAll)) {
-            Set<? extends Hardware> hardwareProfiles = ctx.getComputeService().listHardwareProfiles();
-            for (Hardware hardware : hardwareProfiles) {
-                if (!hardware.getId().equals(hardwareId)) {
-                    if (hardware.getId().contains(hardwareId)) {
-                        return FormValidation.warning("Sorry cannot find the hardware id, " + "Did you mean: "
-                                + hardware.getId() + "?\n" + hardware);
-                    }
-                } else {
-                    return FormValidation.ok("Hardware Id is valid.");
-                }
-            }
+            return IdValidation.validate(
+                    "Hardware Id", hardwareId, ctx.getComputeService().listHardwareProfiles(), Hardware::getId);
         } catch (Exception ex) {
-            result = FormValidation.error(
-                    "Unable to check the hardware id, " + "please check if the clouds credentials.", ex);
+            return FormValidation.error(
+                    "Unable to check the hardware id, please check if the credentials you provided are correct.", ex);
         }
-        return result;
     }
 
     // Delegated here from JCloudsSlaveTemplate
