@@ -68,7 +68,8 @@ public final class JCloudsCleanupThread extends AsyncPeriodicWork {
             if (JCloudsComputer.class.isInstance(c)) {
                 final JCloudsComputer comp = (JCloudsComputer) c;
                 final JCloudsSlave node = comp.getNode();
-                if (null != node && node.isPendingDelete()) {
+                // A busy agent is deleted after its build has finished, like in JCloudsComputer.deleteSlave().
+                if (null != node && node.isPendingDelete() && comp.isIdle()) {
                     computersToDeleteBuilder.add(comp);
                     ListenableFuture<?> f = executor.submit(new Runnable() {
                         public void run() {
