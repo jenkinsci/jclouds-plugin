@@ -16,6 +16,7 @@
 package jenkins.plugins.jclouds.compute;
 
 import hudson.Extension;
+import hudson.model.Computer;
 import hudson.model.Label;
 import hudson.model.LoadStatistics;
 import hudson.model.Queue;
@@ -141,7 +142,12 @@ public class NoDelayProvisionerStrategy extends NodeProvisioner.Strategy {
             final Cloud.CloudState state = new Cloud.CloudState(label, 0);
             for (Cloud c : jenkins.clouds) {
                 if (c instanceof JCloudsCloud cloud && cloud.isNoDelayProvisioning() && cloud.canProvision(state)) {
-                    (null == label ? jenkins.unlabeledNodeProvisioner : label.nodeProvisioner).suggestReviewNow();
+                    final NodeProvisioner provisioner =
+                            null == label ? jenkins.unlabeledNodeProvisioner : label.nodeProvisioner;
+                    // This is called while the queue is being updated, before the build becomes visible to
+                    // provisioning. A review started now could miss it, so start it after the update, which
+                    // holds the queue lock.
+                    Computer.threadPoolForRemoting.submit(() -> Queue.withLock(provisioner::suggestReviewNow));
                     return;
                 }
             }

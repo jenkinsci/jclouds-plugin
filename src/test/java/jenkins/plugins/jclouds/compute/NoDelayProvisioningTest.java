@@ -8,13 +8,16 @@ import com.cloudbees.plugins.credentials.CredentialsScope;
 import com.cloudbees.plugins.credentials.common.StandardUsernameCredentials;
 import com.cloudbees.plugins.credentials.impl.UsernamePasswordCredentialsImpl;
 import hudson.model.FreeStyleProject;
+import hudson.model.Queue;
 import hudson.model.queue.CauseOfBlockage;
+import hudson.model.queue.QueueSorter;
 import hudson.slaves.Cloud;
 import hudson.slaves.CloudProvisioningListener;
 import hudson.util.OneShotEvent;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.BooleanSupplier;
 import jenkins.model.Jenkins;
 import jenkins.plugins.jclouds.internal.CredentialsHelper;
@@ -118,6 +121,30 @@ class NoDelayProvisioningTest {
         awaitCondition(() -> second.getOccupancy().total() == 3, "three agents in flight");
         Thread.sleep(SETTLE_MILLIS);
         assertThat(first.getOccupancy().total(), equalTo(0));
+    }
+
+    @Test
+    void testBuildIsSeenWhileTheQueueIsStillUpdating(JenkinsRule j) throws Exception {
+        final JCloudsCloud c = createCloud(j, "cloud-a", 10, true);
+        // The queue sorts its buildable items after notifying listeners about new ones, but before
+        // the waiting builds become visible to provisioning. Delay that once.
+        final AtomicBoolean delayed = new AtomicBoolean();
+        j.jenkins.getQueue().setSorter(new QueueSorter() {
+            @Override
+            public void sortBuildableItems(List<Queue.BuildableItem> items) {
+                if (!items.isEmpty() && delayed.compareAndSet(false, true)) {
+                    try {
+                        Thread.sleep(2000);
+                    } catch (InterruptedException x) {
+                        Thread.currentThread().interrupt();
+                    }
+                }
+            }
+        });
+        queueBuilds(j, 1);
+
+        awaitCondition(() -> c.getOccupancy().total() == 1, "one agent in flight");
+        assertTrue(delayed.get());
     }
 
     @Test
