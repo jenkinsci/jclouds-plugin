@@ -18,12 +18,15 @@ package jenkins.plugins.jclouds.compute;
 import com.google.common.collect.ImmutableSet;
 import edu.umd.cs.findbugs.annotations.CheckForNull;
 import edu.umd.cs.findbugs.annotations.Nullable;
+import hudson.Util;
 import hudson.remoting.VirtualChannel;
 import hudson.slaves.AbstractCloudComputer;
 import hudson.slaves.Cloud;
 import hudson.slaves.OfflineCause;
 import hudson.slaves.SlaveComputer;
 import java.io.IOException;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Set;
 import java.util.logging.Level;
 import java.util.logging.Logger;
@@ -163,22 +166,51 @@ public class JCloudsComputer extends AbstractCloudComputer<JCloudsSlave> impleme
         final JCloudsSlave node = getNode();
         if (null != node) {
             final NodeMetadata md = node.getNodeMetaData();
-            Set<String> ret = wantPublic ? md.getPublicAddresses() : md.getPrivateAddresses();
-            if (!ret.isEmpty()) {
-                return ret;
+            if (null != md) {
+                Set<String> ret = wantPublic ? md.getPublicAddresses() : md.getPrivateAddresses();
+                if (!ret.isEmpty()) {
+                    return ret;
+                }
             }
         }
         return ImmutableSet.<String>of("None");
     }
 
-    private String MarkPreferredAddress(final String txt, final String pre, final String post) {
+    /**
+     * The address used to connect to the agent.
+     *
+     * @return The address or {@code null} if it cannot be determined.
+     */
+    @CheckForNull
+    private String getConnectionAddress() {
         final JCloudsSlave node = getNode();
         if (null != node) {
             final NodeMetadata md = node.getNodeMetaData();
-            final String match = JCloudsLauncher.getConnectionAddress(md, null, node.getPreferredAddress());
-            return txt.replace(match, pre + match + post);
+            if (null != md) {
+                try {
+                    return JCloudsLauncher.getConnectionAddress(md, null, node.getPreferredAddress());
+                } catch (RuntimeException x) {
+                    LOGGER.log(Level.FINE, "No connection address for " + getName(), x);
+                }
+            }
         }
-        return txt;
+        return null;
+    }
+
+    /**
+     * Formats addresses as HTML, with the address used to connect to the agent in bold.
+     *
+     * @param wantPublic {@code true} for the public, {@code false} for the private addresses.
+     * @return The HTML, with all addresses escaped.
+     */
+    private String formatIpAddresses(final boolean wantPublic) {
+        final String connectionAddress = getConnectionAddress();
+        final List<String> ret = new ArrayList<>();
+        for (final String addr : getIpAddresses(wantPublic)) {
+            final String escaped = Util.escape(addr);
+            ret.add(addr.equals(connectionAddress) ? "<b>" + escaped + "</b>" : escaped);
+        }
+        return String.join(" ", ret);
     }
 
     public String getPublicIpAddressHeader() {
@@ -189,12 +221,22 @@ public class JCloudsComputer extends AbstractCloudComputer<JCloudsSlave> impleme
         return "Private IP-Address" + (getIpAddresses(false).size() > 1 ? "es" : "");
     }
 
+    /**
+     * The public addresses of the agent.
+     *
+     * @return HTML, see {@link #formatIpAddresses(boolean)}.
+     */
     public String getPublicIpAddresses() {
-        return MarkPreferredAddress(String.join(" ", getIpAddresses(true)), "<b>", "</b>");
+        return formatIpAddresses(true);
     }
 
+    /**
+     * The private addresses of the agent.
+     *
+     * @return HTML, see {@link #formatIpAddresses(boolean)}.
+     */
     public String getPrivateIpAddresses() {
-        return MarkPreferredAddress(String.join(" ", getIpAddresses(false)), "<b>", "</b>");
+        return formatIpAddresses(false);
     }
 
     @Nullable
