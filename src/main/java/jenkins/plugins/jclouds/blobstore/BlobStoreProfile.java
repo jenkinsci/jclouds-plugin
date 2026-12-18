@@ -21,6 +21,7 @@ import com.google.common.collect.ImmutableSet;
 import com.google.common.collect.ImmutableSet.Builder;
 import com.google.common.collect.ImmutableSortedSet;
 import com.google.common.collect.Iterables;
+import com.google.common.hash.HashCode;
 import com.google.inject.Module;
 import com.thoughtworks.xstream.converters.UnmarshallingContext;
 import edu.umd.cs.findbugs.annotations.CheckForNull;
@@ -57,6 +58,7 @@ import org.jclouds.apis.Apis;
 import org.jclouds.blobstore.BlobStore;
 import org.jclouds.blobstore.BlobStoreContext;
 import org.jclouds.blobstore.domain.Blob;
+import org.jclouds.blobstore.domain.BlobMetadata;
 import org.jclouds.domain.Location;
 import org.jclouds.logging.jdk.config.JDKLoggingModule;
 import org.jclouds.providers.Providers;
@@ -196,6 +198,21 @@ public class BlobStoreProfile implements Describable<BlobStoreProfile> {
     }
 
     /**
+     * Opens a new context for this profile's blobstore. Overridden in tests.
+     *
+     * @return The new context, which the caller must close.
+     */
+    BlobStoreContext openContext() {
+        return ctx(providerName, credentialsId, endPointUrl, trustAll);
+    }
+
+    /** How long to wait for the MD5 checksum of an uploaded blob to become available, in milliseconds. */
+    static long md5WaitMillis = 5 * 60 * 1000L;
+
+    /** How often to ask for the MD5 checksum of an uploaded blob, in milliseconds. */
+    static long md5PollMillis = 1000L;
+
+    /**
      * Determines the content type of a file from its name. Uses the MIME types known to the
      * servlet container Jenkins runs in, then the JDK's table, and falls back to
      * {@code application/octet-stream}. Without this, blobstores record every file as
@@ -274,7 +291,7 @@ public class BlobStoreProfile implements Describable<BlobStoreProfile> {
         if (filePath.isDirectory()) {
             throw new IOException(filePath + " is a directory");
         }
-        try (BlobStoreContext bsc = ctx(providerName, credentialsId, endPointUrl, trustAll)) {
+        try (BlobStoreContext bsc = openContext()) {
             BlobStore blobStore = bsc.getBlobStore();
             final String locId = Util.fixEmptyAndTrim(locationId);
             Location location = null;
@@ -298,42 +315,60 @@ public class BlobStoreProfile implements Describable<BlobStoreProfile> {
             }
             LOGGER.info("Publishing now to container: " + container + " path: " + destPath);
             MessageDigest md5 = MessageDigest.getInstance("MD5");
-            DigestInputStream dis = new DigestInputStream(filePath.read(), md5);
-
-            Blob blob = buildBlob(blobStore, destPath, dis, filePath.length(), contentType);
-            blobStore.putBlob(container, blob);
+            try (InputStream in = filePath.read();
+                    DigestInputStream dis = new DigestInputStream(in, md5)) {
+                Blob blob = buildBlob(blobStore, destPath, dis, filePath.length(), contentType);
+                blobStore.putBlob(container, blob);
+            }
             bsc.close();
             String md5local = Util.toHexString(md5.digest()).toLowerCase();
 
-            do {
-                try (BlobStoreContext bsc2 = ctx(providerName, credentialsId, endPointUrl, trustAll)) {
-                    blobStore = bsc2.getBlobStore();
+            final long deadline = System.currentTimeMillis() + md5WaitMillis;
+            while (true) {
+                String md5remote = null;
+                try (BlobStoreContext bsc2 = openContext()) {
                     LOGGER.info("Fetching remote MD5sum for " + destPath);
-                    String md5remote = blobStore
-                            .blobMetadata(container, destPath)
-                            .getContentMetadata()
-                            .getContentMD5AsHashCode()
-                            .toString();
+                    md5remote = remoteMd5(bsc2.getBlobStore(), container, destPath);
+                } catch (IllegalStateException ise) {
+                    // Happens with some providers, if the remote MD5sum is not yet available.
+                    if (null == ise.getMessage() || !ise.getMessage().contains("absent value")) {
+                        throw ise;
+                    }
+                }
+                if (null != md5remote) {
                     if (md5local.equals(md5remote)) {
                         LOGGER.info("Published " + destPath + " to container " + container + " with profile "
                                 + profileName);
-                    } else {
-                        LOGGER.warning("MD5 mismatch while publishing " + destPath + " to container " + container
-                                + " with profile " + profileName);
-                        throw new IOException("MD5 mismatch while publishing");
+                        return;
                     }
-                    break;
-                } catch (IllegalStateException ise) {
-                    // Happens, if the remote MD5sum is not yet available.
-                    if (!ise.getMessage().contains("absent value")) {
-                        throw ise;
-                    }
-                    Thread.sleep(1000);
+                    LOGGER.warning("MD5 mismatch while publishing " + destPath + " to container " + container
+                            + " with profile " + profileName);
+                    throw new IOException("MD5 mismatch while publishing");
                 }
-            } while (true);
+                if (System.currentTimeMillis() >= deadline) {
+                    throw new IOException("Timed out waiting for the MD5 checksum of " + destPath + " in container "
+                            + container + " with profile " + profileName);
+                }
+                Thread.sleep(md5PollMillis);
+            }
         } catch (NoSuchAlgorithmException e) {
             throw new IOException("MD5 not installed (should never happen).");
         }
+    }
+
+    /**
+     * The MD5 checksum of a blob, as reported by the blobstore.
+     *
+     * @return The checksum as hex string, or {@code null}, if the blob or its checksum is not (yet) available.
+     */
+    @CheckForNull
+    private static String remoteMd5(final BlobStore blobStore, final String container, final String name) {
+        final BlobMetadata md = blobStore.blobMetadata(container, name);
+        if (null == md || null == md.getContentMetadata()) {
+            return null;
+        }
+        final HashCode hc = md.getContentMetadata().getContentMD5AsHashCode();
+        return null == hc ? null : hc.toString();
     }
 
     @Extension
