@@ -72,6 +72,21 @@ class TestHelper {
             -----END OPENSSH PRIVATE KEY-----
             """;
 
+    /** Stores the test RSA key as credentials for the given user. */
+    public static String createRsaCredential(String username) throws Exception {
+        return CredentialsHelper.storeCredentials(new BasicSSHUserPrivateKey(
+                CredentialsScope.SYSTEM,
+                null,
+                username,
+                new DirectEntryPrivateKeySource(RSA_PEM),
+                "",
+                "private rsa key for testing"));
+    }
+
+    static String rsaPrivateKey() {
+        return RSA_PEM;
+    }
+
     public static String createEcdsaCredential() throws Exception {
         StandardUsernameCredentials suc = new BasicSSHUserPrivateKey(
                 CredentialsScope.SYSTEM,
