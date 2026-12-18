@@ -960,9 +960,11 @@ public class JCloudsCloud extends Cloud {
     }
 
     /**
-     * Get the error retention time in minutes or default value from CloudInstanceDefaults if it is zero.
-     * @return The retention time in minutes.
-     * @see CloudInstanceDefaults#DEFAULT_INSTANCE_RETENTION_TIME_IN_MINUTES
+     * Get the error retention time: The number of minutes an agent, whose launch has failed, is kept,
+     * which gives the administrator an opportunity to investigate why it failed. By default (0), such an
+     * agent is removed right away. With -1, it is kept until it is deleted manually.
+     * @return The error retention time in minutes.
+     * @see CloudInstanceDefaults#DEFAULT_ERROR_RETENTION_TIME_IN_MINUTES
      */
     public int getErrorRetentionTime() {
         return errorRetentionTime;
