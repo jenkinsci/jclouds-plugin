@@ -15,6 +15,7 @@ import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.UUID;
 import java.util.function.BooleanSupplier;
+import java.util.function.UnaryOperator;
 import jenkins.plugins.jclouds.internal.CredentialsHelper;
 import org.jclouds.compute.domain.NodeMetadata;
 import org.jenkinsci.plugins.cloudstats.ProvisioningActivity;
@@ -70,6 +71,8 @@ final class StubAgents {
         private String labels = "";
         private ComputerLauncher launcher;
         private RetentionStrategy<?> retentionStrategy = RetentionStrategy.NOOP;
+        private UnaryOperator<NodeMetadata> metadata = UnaryOperator.identity();
+        private String preferredAddress;
 
         Builder(JenkinsRule j, JCloudsCloud cloud) {
             this.j = j;
@@ -108,12 +111,23 @@ final class StubAgents {
             return this;
         }
 
+        /** Changes the metadata of the created node, as known to the agent. */
+        Builder metadata(UnaryOperator<NodeMetadata> value) {
+            metadata = value;
+            return this;
+        }
+
+        Builder preferredAddress(String value) {
+            preferredAddress = value;
+            return this;
+        }
+
         /** Creates the node and adds the agent to Jenkins, without waiting for it to connect. */
         JCloudsSlave add() throws Exception {
-            final NodeMetadata md = cloud.getCompute()
+            final NodeMetadata md = metadata.apply(cloud.getCompute()
                     .createNodesInGroup(cloud.prependGroupPrefix(TEMPLATE), 1)
                     .iterator()
-                    .next();
+                    .next());
             final JCloudsSlave agent = new JCloudsSlave(
                     new ProvisioningActivity.Id(CLOUD, TEMPLATE),
                     CLOUD,
@@ -130,7 +144,7 @@ final class StubAgents {
                     1 /* waitPhoneHomeTimeout */,
                     null /* credentialsId */,
                     Node.Mode.NORMAL,
-                    null /* preferredAddress */,
+                    preferredAddress,
                     false /* useJnlp */,
                     false /* jnlpProvisioning */,
                     null /* jnlpProvisioningNonce */);
