@@ -66,14 +66,7 @@ class JCloudsBuildWrapperTest {
         c.addTemplate(new SupplementalTemplate("tpl", false));
         final Map<String, String> env = new ConcurrentHashMap<>();
         final FreeStyleProject p = project(j, env, new InstancesToRun(CLOUD, "tpl", null, 2, false));
-        final List<String> addresses = new CopyOnWriteArrayList<>();
-        p.getBuildersList().add(new TestBuilder() {
-            @Override
-            public boolean perform(AbstractBuild<?, ?> build, Launcher launcher, BuildListener listener) {
-                addresses.addAll(addresses(c));
-                return true;
-            }
-        });
+        final List<String> addresses = recordAddresses(p, c);
 
         final FreeStyleBuild b = j.buildAndAssertSuccess(p);
 
@@ -104,10 +97,12 @@ class JCloudsBuildWrapperTest {
         w.setEnvVarName("MY_IPS");
         w.setIndexName("MY_INDEX");
         w.setPublishMeta("BUILD_ID");
+        // The stub provider removes terminated instances soon, so the address is recorded during the build.
+        final List<String> addresses = recordAddresses(p, c);
 
         j.buildAndAssertSuccess(p);
 
-        assertThat(env.get("MY_IPS"), equalTo(getOnlyElement(addresses(c))));
+        assertThat(env.get("MY_IPS"), equalTo(getOnlyElement(addresses)));
         assertFalse(env.containsKey("JCLOUDS_IPS"));
     }
 
@@ -442,6 +437,19 @@ class JCloudsBuildWrapperTest {
 
     private static List<String> names(JCloudsCloud c) {
         return nodes(c).stream().map(NodeMetadata::getName).collect(Collectors.toList());
+    }
+
+    /** Records the addresses of the cloud's instances while the build runs. */
+    private static List<String> recordAddresses(FreeStyleProject p, JCloudsCloud c) {
+        final List<String> addresses = new CopyOnWriteArrayList<>();
+        p.getBuildersList().add(new TestBuilder() {
+            @Override
+            public boolean perform(AbstractBuild<?, ?> build, Launcher launcher, BuildListener listener) {
+                addresses.addAll(addresses(c));
+                return true;
+            }
+        });
+        return addresses;
     }
 
     private static List<String> addresses(JCloudsCloud c) {

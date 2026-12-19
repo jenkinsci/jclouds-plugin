@@ -16,13 +16,15 @@
 package jenkins.plugins.jclouds.cli;
 
 import com.thoughtworks.xstream.XStream;
+import com.thoughtworks.xstream.XStreamException;
 import com.thoughtworks.xstream.annotations.XStreamAlias;
 import com.thoughtworks.xstream.annotations.XStreamAsAttribute;
+import com.thoughtworks.xstream.annotations.XStreamImplicit;
+import hudson.util.XStream2;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
-import jenkins.model.Jenkins;
 
 class Replacements {
 
@@ -33,17 +35,42 @@ class Replacements {
     }
 
     Replacements(String xml) {
-        XStream xstream = Jenkins.XSTREAM;
-        xstream.processAnnotations(Replacement.class);
-        xstream.alias("replacements", List.class);
-        replacements = (List<Replacement>) xstream.fromXML(xml);
+        final Object o;
+        try {
+            o = xstream().fromXML(xml);
+        } catch (XStreamException e) {
+            throw new IllegalStateException("Unable to parse replacements: " + e.toString());
+        }
+        if (!(o instanceof ReplacementList l)) {
+            throw new IllegalStateException("Unable to parse replacements: Expected <replacements>");
+        }
+        replacements = new ArrayList<>();
+        for (Object r : null == l.replacements ? List.of() : l.replacements) {
+            if (!(r instanceof Replacement rr) || null == rr.getFrom() || null == rr.getTo()) {
+                throw new IllegalStateException(
+                        "Unable to parse replacements: Each <replacement> needs the attributes from and to");
+            }
+            replacements.add(rr);
+        }
+    }
+
+    /**
+     * Uses its own XStream instance, because the aliases must not change Jenkins.XSTREAM.
+     */
+    private static XStream xstream() {
+        final XStream xstream = new XStream2();
+        xstream.processAnnotations(new Class<?>[] {ReplacementList.class, Replacement.class});
+        return xstream;
     }
 
     String toXML() {
-        XStream xstream = Jenkins.XSTREAM;
-        xstream.processAnnotations(Replacement.class);
-        xstream.alias("replacements", List.class);
-        return xstream.toXML(replacements);
+        final ReplacementList l = new ReplacementList();
+        l.replacements = replacements;
+        return xstream().toXML(l);
+    }
+
+    boolean isEmpty() {
+        return replacements.isEmpty();
     }
 
     void add(String from, String to) {
@@ -60,6 +87,13 @@ class Replacements {
                     .replace(r.getFrom(), r.getTo());
         }
         return xml;
+    }
+
+    @XStreamAlias("replacements")
+    static class ReplacementList {
+
+        @XStreamImplicit
+        private List<Replacement> replacements;
     }
 
     @XStreamAlias("replacement")

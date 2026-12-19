@@ -81,8 +81,8 @@ public class JCloudsTemplatesCommand extends CLICommand {
             if (NAME.length() > maxTemplateLen) {
                 maxTemplateLen = NAME.length();
             }
-            if (LABEL.length() > maxTemplateLen) {
-                maxTemplateLen = LABEL.length();
+            if (LABEL.length() > maxLabelLen) {
+                maxLabelLen = LABEL.length();
             }
             final String fmt = "%-" + maxProfileLen + "s %-" + maxTemplateLen + "s %-" + maxLabelLen + "s %s%n";
             stdout.printf(fmt, PROFILE, NAME, LABEL, "Description");
@@ -90,6 +90,9 @@ public class JCloudsTemplatesCommand extends CLICommand {
                     .replaceAll(" ", "="));
             final String indent = String.format("%-" + (maxProfileLen + maxTemplateLen + maxLabelLen + 4) + "s", "\n");
             for (final JCloudsCloud c : CliHelper.getAllJCloudClouds()) {
+                if (!c.hasPermission(Permission.READ)) {
+                    continue;
+                }
                 for (final JCloudsSlaveTemplate t : c.getTemplates()) {
                     if (label == null || label.matches(t.getLabelSet())) {
                         stdout.printf(fmt, c.profile, t.name, t.labelString, t.description.replaceAll("\n", indent));

@@ -217,3 +217,9 @@ Creates new jcloud userdata reading XML from stdin.
  --overwrite : Overwrite existing userdata files. (default: false)
 ```
 When using the `--merge` option, a special replacement XML will be generated on stdout, **IF** conflicts were resolved by generating new file ids. This XML then can be used with [`jclouds-get-template`](#user-content-jclouds-get-template) and/or [`jclouds-get-cloud`](#user-content-jclouds-get-cloud).
+It looks like this, with the file id in the exported data in `from` and the file id on this controller in `to`:
+```xml
+<replacements>
+  <replacement from="1b3c1a57-2a33-4e65-a6d1-0f3e2a8bb3f4" to="7e0f6c3d-58b9-4f3a-9a7e-2d4c8b1e6a90"/>
+</replacements>
+```

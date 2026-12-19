@@ -15,7 +15,6 @@
  */
 package jenkins.plugins.jclouds.cli;
 
-import com.thoughtworks.xstream.XStreamException;
 import hudson.Extension;
 import hudson.cli.CLICommand;
 import java.nio.charset.StandardCharsets;
@@ -75,11 +74,7 @@ public class JCloudsCreateTemplateCommand extends CLICommand {
         // Not great, but template name is final
         xml = XmlNames.withName(xml, name);
         JCloudsSlaveTemplate tpl = null;
-        try {
-            tpl = (JCloudsSlaveTemplate) Jenkins.XSTREAM.fromXML(xml);
-        } catch (XStreamException e) {
-            throw new IllegalStateException("Unable to parse input: " + e.toString());
-        }
+        tpl = CliHelper.fromXML(xml, JCloudsSlaveTemplate.class);
         CliHelper.validateTemplate(tpl, xml, verbose ? stdout : CliHelper.getDevNull());
         c.addTemplate(tpl);
         // The templates of a cloud are not saved automatically.

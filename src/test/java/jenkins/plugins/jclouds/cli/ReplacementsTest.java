@@ -2,6 +2,8 @@ package jenkins.plugins.jclouds.cli;
 
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.equalTo;
+import static org.hamcrest.Matchers.startsWith;
 
 import java.nio.charset.StandardCharsets;
 import org.junit.jupiter.api.Test;
@@ -18,6 +20,8 @@ class ReplacementsTest {
 
         String xml = r.toXML();
         assertThat(xml, containsString("<replacement from=\"search\" to=\"repl\"/>"));
+        assertThat(xml, startsWith("<replacements>"));
+        assertThat(new Replacements(xml).replace("search"), equalTo("repl"));
     }
 
     @Test
