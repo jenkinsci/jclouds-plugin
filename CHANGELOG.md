@@ -1,6 +1,8 @@
 ## Changelog
 
 ### Version 2.48 (unreleased)
+- Fix spurious "wait for phone home timed out" errors when launching agents ([#377](https://github.com/jenkinsci/jclouds-plugin/pull/377))
+- Remove the config migration of versions before 2.14, fix loading clouds with JNLP templates without credentials ([#376](https://github.com/jenkinsci/jclouds-plugin/pull/376))
 - Fix "Did you mean" warnings for existing image, hardware and location IDs ([#375](https://github.com/jenkinsci/jclouds-plugin/pull/375))
 - Escape the addresses on the agent page and mark only the connection address ([#374](https://github.com/jenkinsci/jclouds-plugin/pull/374))
 - Fix the selection of the address used to connect to agents ([#373](https://github.com/jenkinsci/jclouds-plugin/pull/373))
