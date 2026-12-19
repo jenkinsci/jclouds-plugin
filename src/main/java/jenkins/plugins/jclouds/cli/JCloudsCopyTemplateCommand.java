@@ -21,6 +21,7 @@ import hudson.cli.CLICommand;
 import jenkins.model.Jenkins;
 import jenkins.plugins.jclouds.compute.JCloudsCloud;
 import jenkins.plugins.jclouds.compute.JCloudsSlaveTemplate;
+import jenkins.plugins.jclouds.internal.XmlNames;
 import org.kohsuke.args4j.Argument;
 
 /**
@@ -62,13 +63,15 @@ public class JCloudsCopyTemplateCommand extends CLICommand {
         }
         String xml = Jenkins.XSTREAM.toXML(tplFrom);
         // Not great, but template name is final
-        xml = xml.replaceFirst("<name>.*</name>", "<name>" + to + "</name>");
+        xml = XmlNames.withName(xml, to);
         try {
             JCloudsSlaveTemplate tplTo = (JCloudsSlaveTemplate) Jenkins.XSTREAM.fromXML(xml);
             c.addTemplate(tplTo);
         } catch (XStreamException e) {
             throw new IllegalStateException("Unable to copy " + e.toString());
         }
+        // The templates of a cloud are not saved automatically.
+        Jenkins.get().save();
         return 0;
     }
 }

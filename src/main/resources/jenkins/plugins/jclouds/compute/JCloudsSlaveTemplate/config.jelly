@@ -17,9 +17,10 @@ limitations under the License.
 <?jelly escape-by-default='true'?>
 <j:jelly xmlns:j="jelly:core" xmlns:st="jelly:stapler" xmlns:f="/lib/form" xmlns:c="/lib/credentials" xmlns:jc="/lib/jclouds">
 
-  <j:set var="udata" value="${descriptor.isUserDataSupported(it.cloud.name)}"/>
+  <j:set var="templateCloudName" value="${empty(templateCloudName) ? it.cloud.name : templateCloudName}"/>
+  <j:set var="udata" value="${descriptor.isUserDataSupported(templateCloudName)}"/>
   <f:invisibleEntry>
-    <f:readOnlyTextbox name="cloudName" value="${it.cloud.name}"/>
+    <f:readOnlyTextbox name="cloudName" value="${templateCloudName}"/>
   </f:invisibleEntry>
 
   <f:section title="${%General Configuration}">

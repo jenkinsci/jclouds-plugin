@@ -31,7 +31,6 @@ import com.google.inject.Module;
 import edu.umd.cs.findbugs.annotations.CheckForNull;
 import edu.umd.cs.findbugs.annotations.NonNull;
 import hudson.Extension;
-import hudson.Functions;
 import hudson.RelativePath;
 import hudson.Util;
 import hudson.model.Computer;
@@ -89,6 +88,7 @@ import jenkins.plugins.jclouds.internal.CredentialsHelper;
 import jenkins.plugins.jclouds.internal.IdValidation;
 import jenkins.plugins.jclouds.internal.LocationHelper;
 import jenkins.plugins.jclouds.internal.SSHPublicKeyExtractor;
+import jenkins.plugins.jclouds.internal.XmlNames;
 import jenkins.plugins.jclouds.modules.JenkinsConfigurationModule;
 import net.sf.json.JSONObject;
 import org.jclouds.Constants;
@@ -1210,13 +1210,17 @@ public class JCloudsCloud extends Cloud {
                 throw new Failure("No source template was specified");
             }
             JCloudsSlaveTemplate fromTpl = getTemplate(from);
+            if (null == fromTpl) {
+                throw new Failure("No template named " + from + " exists");
+            }
             String xml = Jenkins.XSTREAM.toXML(fromTpl);
             // Not great, but template name is final
-            xml = xml.replaceFirst("<name>.*</name>", "<name>" + name + "</name>");
+            xml = XmlNames.withName(xml, name);
             JCloudsSlaveTemplate tplTo = (JCloudsSlaveTemplate) Jenkins.XSTREAM.fromXML(xml);
-            addTemplate(tplTo);
-            // send the browser to the config page
-            rsp.sendRedirect2(Functions.getNearestAncestorUrl(req, this) + "/" + tplTo.getUrl());
+            tplTo.setCloud(this);
+            // Show the copy in the form for new templates. Like a new template, it is only added on submit.
+            req.setAttribute("instance", tplTo);
+            req.getView(this, "_new.jelly").forward(req, rsp);
         } else {
             handleNewSlaveTemplatePage(name, req, rsp);
         }

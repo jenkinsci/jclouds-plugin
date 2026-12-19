@@ -22,6 +22,7 @@ import java.nio.charset.StandardCharsets;
 import jenkins.model.Jenkins;
 import jenkins.plugins.jclouds.compute.JCloudsCloud;
 import jenkins.plugins.jclouds.compute.JCloudsSlaveTemplate;
+import jenkins.plugins.jclouds.internal.XmlNames;
 import org.kohsuke.args4j.Argument;
 import org.kohsuke.args4j.Option;
 
@@ -72,7 +73,7 @@ public class JCloudsCreateTemplateCommand extends CLICommand {
 
         String xml = new String(stdin.readAllBytes(), StandardCharsets.UTF_8);
         // Not great, but template name is final
-        xml = xml.replaceFirst("<name>.*</name>", "<name>" + name + "</name>");
+        xml = XmlNames.withName(xml, name);
         JCloudsSlaveTemplate tpl = null;
         try {
             tpl = (JCloudsSlaveTemplate) Jenkins.XSTREAM.fromXML(xml);
@@ -81,6 +82,8 @@ public class JCloudsCreateTemplateCommand extends CLICommand {
         }
         CliHelper.validateTemplate(tpl, xml, verbose ? stdout : CliHelper.getDevNull());
         c.addTemplate(tpl);
+        // The templates of a cloud are not saved automatically.
+        Jenkins.get().save();
         return 0;
     }
 }

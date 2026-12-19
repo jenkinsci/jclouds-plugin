@@ -73,6 +73,8 @@ public class JCloudsUpdateTemplateCommand extends CLICommand {
         }
         CliHelper.validateTemplate(ntpl, xml, verbose ? stdout : CliHelper.getDevNull());
         c.replaceTemplate(otpl, ntpl);
+        // The templates of a cloud are not saved automatically.
+        Jenkins.get().save();
         return 0;
     }
 }

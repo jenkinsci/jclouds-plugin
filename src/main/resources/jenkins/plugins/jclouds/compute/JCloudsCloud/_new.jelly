@@ -11,6 +11,8 @@
         <!-- main body of the configuration -->
 
         <j:set var="descriptor" value="${it.templateDescriptor}"/>
+        <!-- config.jelly is rendered for the cloud here, not for a template -->
+        <j:set var="templateCloudName" value="${it.name}"/>
         <st:include class="${descriptor.clazz}" page="config.jelly"/>
         <l:isAdmin>
           <f:bottomButtonBar>
