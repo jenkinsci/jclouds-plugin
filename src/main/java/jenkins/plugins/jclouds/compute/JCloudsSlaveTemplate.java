@@ -21,17 +21,12 @@ import static org.jclouds.scriptbuilder.domain.Statements.newStatementList;
 import au.com.bytecode.opencsv.CSVReader;
 import com.cloudbees.jenkins.plugins.sshcredentials.SSHAuthenticator;
 import com.cloudbees.jenkins.plugins.sshcredentials.SSHUserPrivateKey;
-import com.cloudbees.jenkins.plugins.sshcredentials.impl.BasicSSHUserPrivateKey;
-import com.cloudbees.plugins.credentials.Credentials;
-import com.cloudbees.plugins.credentials.CredentialsMatcher;
 import com.cloudbees.plugins.credentials.CredentialsMatchers;
 import com.cloudbees.plugins.credentials.CredentialsProvider;
-import com.cloudbees.plugins.credentials.CredentialsScope;
 import com.cloudbees.plugins.credentials.common.StandardUsernameCredentials;
 import com.cloudbees.plugins.credentials.common.StandardUsernameListBoxModel;
 import com.cloudbees.plugins.credentials.common.StandardUsernamePasswordCredentials;
 import com.cloudbees.plugins.credentials.domains.DomainRequirement;
-import com.cloudbees.plugins.credentials.impl.UsernamePasswordCredentialsImpl;
 import com.google.common.base.Optional;
 import com.google.common.base.Predicate;
 import com.google.common.base.Supplier;
@@ -39,10 +34,8 @@ import com.google.common.base.Throwables;
 import com.google.common.collect.ImmutableMap;
 import com.trilead.ssh2.Connection;
 import edazdarevic.commons.net.CIDRUtils;
-import edu.umd.cs.findbugs.annotations.CheckForNull;
 import edu.umd.cs.findbugs.annotations.NonNull;
 import edu.umd.cs.findbugs.annotations.Nullable;
-import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import hudson.Extension;
 import hudson.Util;
 import hudson.model.AutoCompletionCandidates;
@@ -63,9 +56,7 @@ import hudson.util.ListBoxModel;
 import jakarta.servlet.ServletException;
 import java.io.IOException;
 import java.io.StringReader;
-import java.lang.reflect.Field;
 import java.lang.reflect.Method;
-import java.lang.reflect.Modifier;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -84,7 +75,6 @@ import jenkins.plugins.jclouds.config.ConfigHelper;
 import jenkins.plugins.jclouds.internal.CredentialsHelper;
 import jenkins.plugins.jclouds.internal.SSHPublicKeyExtractor;
 import net.sf.json.JSONObject;
-import org.apache.commons.codec.binary.Base64;
 import org.jclouds.aws.ec2.compute.AWSEC2TemplateOptions;
 import org.jclouds.cloudstack.compute.options.CloudStackTemplateOptions;
 import org.jclouds.compute.RunNodesException;
@@ -132,27 +122,12 @@ public class JCloudsSlaveTemplate implements Describable<JCloudsSlaveTemplate>, 
     public final String description;
     public final String osVersion;
     public final String locationId;
-    /** @deprecated Not used anymore, but retained for backward compatibility during deserialization. */
-    @Deprecated
-    private transient String initScript;
-    /** @deprecated Not used anymore, but retained for backward compatibility during deserialization. */
-    @Deprecated
-    private transient String userData;
 
     public final int numExecutors;
     public final boolean stopOnTerminate;
-    /** @deprecated Not used anymore, but retained for backward compatibility during deserialization. */
-    @Deprecated
-    private transient String vmUser;
-    /** @deprecated Not used anymore, but retained for backward compatibility during deserialization. */
-    @Deprecated
-    private transient String vmPassword;
 
     private final String jvmOptions;
     public final boolean preExistingJenkinsUser;
-    /** @deprecated Not used anymore, but retained for backward compatibility during deserialization. */
-    @Deprecated
-    private transient String jenkinsUser;
 
     private final String fsRoot;
     public final boolean allowSudo;
@@ -163,9 +138,6 @@ public class JCloudsSlaveTemplate implements Describable<JCloudsSlaveTemplate>, 
     private int instanceCap;
 
     private transient Object delayLockObject = new Object();
-    /** @deprecated Not used anymore, but retained for backward compatibility during deserialization. */
-    @Deprecated
-    private transient Boolean assignFloatingIp;
 
     public final boolean waitPhoneHome;
     public final int waitPhoneHomeTimeout;
@@ -247,6 +219,7 @@ public class JCloudsSlaveTemplate implements Describable<JCloudsSlaveTemplate>, 
             final Integer overrideRetentionTime,
             final boolean hasOverrideRetentionTime,
             final int spoolDelayMs,
+            // Ignored, only kept for compatibility with callers of this constructor.
             final boolean assignFloatingIp,
             final boolean waitPhoneHome,
             final int waitPhoneHomeTimeout,
@@ -286,7 +259,6 @@ public class JCloudsSlaveTemplate implements Describable<JCloudsSlaveTemplate>, 
         this.installPrivateKey = installPrivateKey;
         this.overrideRetentionTime = hasOverrideRetentionTime ? overrideRetentionTime : null;
         this.spoolDelayMs = spoolDelayMs;
-        this.assignFloatingIp = assignFloatingIp;
         this.waitPhoneHome = waitPhoneHome;
         this.waitPhoneHomeTimeout = waitPhoneHomeTimeout;
         this.keyPairName = keyPairName;
@@ -303,9 +275,6 @@ public class JCloudsSlaveTemplate implements Describable<JCloudsSlaveTemplate>, 
         this.useJnlp = useJnlp;
         this.jnlpProvision = jnlpProvision;
         readResolve();
-        this.userData = null; // Not used anymore, but retained for backward compatibility.
-        this.vmPassword = null; // Not used anymore, but retained for backward compatibility.
-        this.vmUser = null; // Not used anymore, but retained for backward compatibility.
     }
 
     public JCloudsCloud getCloud() {
@@ -326,9 +295,6 @@ public class JCloudsSlaveTemplate implements Describable<JCloudsSlaveTemplate>, 
     }
 
     public String getJenkinsUser() {
-        if (!isNullOrEmpty(jenkinsUser)) {
-            return jenkinsUser;
-        }
         final StandardUsernameCredentials u = CredentialsHelper.getCredentialsById(credentialsId);
         if (null == u || isNullOrEmpty(u.getUsername())) {
             return "jenkins";
@@ -361,9 +327,6 @@ public class JCloudsSlaveTemplate implements Describable<JCloudsSlaveTemplate>, 
     }
 
     public String getAdminUser() {
-        if (!isNullOrEmpty(vmUser)) {
-            return vmUser;
-        }
         final StandardUsernameCredentials u = CredentialsHelper.getCredentialsById(adminCredentialsId);
         if (null == u || isNullOrEmpty(u.getUsername())) {
             return "root";
@@ -1181,195 +1144,6 @@ public class JCloudsSlaveTemplate implements Describable<JCloudsSlaveTemplate>, 
         public FormValidation doCheckSpoolDelayMs(@QueryParameter String value) {
             return FormValidation.validateNonNegativeInteger(value);
         }
-    }
-
-    /* Upgrading requires us to set some normally final variables. */
-    private void setFinal(final String fieldName, Object newValue) throws ReflectiveOperationException {
-        Field field = getClass().getDeclaredField(fieldName);
-        if ((field.getModifiers() & Modifier.FINAL) != 0) {
-            Field modifiers = Field.class.getDeclaredField("modifiers");
-            modifiers.setAccessible(true);
-            modifiers.setInt(field, field.getModifiers() & ~Modifier.FINAL);
-            field.set(this, newValue);
-            modifiers.setInt(field, field.getModifiers() | Modifier.FINAL);
-            modifiers.setAccessible(false);
-        } else {
-            field.set(this, newValue);
-        }
-    }
-
-    @SuppressFBWarnings(
-            value = {"REC_CATCH_EXCEPTION", "NP_NULL_ON_SOME_PATH"},
-            justification = "false positives")
-    boolean upgrade() {
-        boolean any = false;
-        try {
-            if (getCloud().providerName.equals("openstack-nova") && null != assignFloatingIp) {
-                LOGGER.info("Upgrading config data: assignFloatingIp");
-                setFinal("assignPublicIp", assignFloatingIp);
-                assignFloatingIp = null;
-                any = true;
-            }
-            final String description = "JClouds cloud " + getCloud().name + "." + name + " - auto-migrated";
-            String ju = getJenkinsUser();
-            if (isNullOrEmpty(getCredentialsId()) && !isNullOrEmpty(ju)) {
-                LOGGER.info("Upgrading config data: jenkins credentals -> via credentials plugin");
-                setFinal(
-                        "credentialsId",
-                        convertJenkinsUser(ju, description, getCloud().getGlobalPrivateKey()));
-                jenkinsUser = null; // Not used anymore, but retained for backward compatibility.
-                any = true;
-            }
-            if (isNullOrEmpty(getAdminCredentialsId()) && !isNullOrEmpty(vmUser)) {
-                LOGGER.info("Upgrading config data: admin credentals -> via credentials plugin");
-                StandardUsernameCredentials u = null;
-                String au = getAdminUser();
-                if (isNullOrEmpty(vmPassword)) {
-                    // If the username is "root", we use the global key directly,
-                    // otherwise create a separate SSHPrivateKey credential
-                    if (!au.equals("root")) {
-                        String privateKey = getCloud().getGlobalPrivateKey();
-                        u = new BasicSSHUserPrivateKey(
-                                CredentialsScope.SYSTEM,
-                                null,
-                                au,
-                                new BasicSSHUserPrivateKey.DirectEntryPrivateKeySource(privateKey),
-                                null,
-                                description);
-                    }
-                } else {
-                    // Create a Username/Password credential.
-                    u = new UsernamePasswordCredentialsImpl(CredentialsScope.SYSTEM, null, description, au, vmPassword);
-                }
-                try {
-                    setFinal("adminCredentialsId", CredentialsHelper.storeCredentials(u));
-                    any = true;
-                } catch (IOException x) {
-                    LOGGER.warning(String.format("Error while saving credentials: %s", x.getMessage()));
-                }
-            }
-            if (!isNullOrEmpty(userData)) {
-                LOGGER.info("Upgrading config data: userData -> via config-file-provider");
-                UserData ud = UserData.createFromData(userData, getCloud().name + "." + name + ".cfg");
-                if (null == userDataEntries) {
-                    setFinal("userDataEntries", new ArrayList<>());
-                    any = true;
-                }
-                userDataEntries.add(ud);
-                userData = null;
-            }
-            if (!isNullOrEmpty(initScript)) {
-                LOGGER.info("Upgrading config data: initScript -> via config-file-provider");
-                setFinal(
-                        "initScriptId",
-                        UserData.createFromData(initScript, getCloud().name + "." + name + ".sh").fileId);
-                any = true;
-                initScript = null;
-            }
-        } catch (Exception e) {
-            LOGGER.log(Level.SEVERE, e.getMessage(), e);
-            throw new IllegalStateException("Could not upgrade config data", e);
-        }
-        return any;
-    }
-
-    /**
-     * Creates a new SSH credential for the jenkins user.
-     * If a record with the same username and private key already exists, only the id of the existing record is returned.
-     * @param user The username.
-     * @param privateKey The privateKey.
-     * @return The Id of the ssh-credential-plugin record (either newly created or already existing).
-     */
-    @CheckForNull
-    private String convertJenkinsUser(final String user, final String description, final String privateKey) {
-        StandardUsernameCredentials u = retrieveExistingCredentials(user, privateKey);
-        if (null == u) {
-            u = new BasicSSHUserPrivateKey(
-                    CredentialsScope.SYSTEM,
-                    null,
-                    user,
-                    new BasicSSHUserPrivateKey.DirectEntryPrivateKeySource(privateKey),
-                    null,
-                    description);
-            try {
-                return CredentialsHelper.storeCredentials(u);
-            } catch (IOException x) {
-                LOGGER.warning(String.format("Error while saving credentials: %s", x.getMessage()));
-                return null;
-            }
-        }
-        return u.getId();
-    }
-
-    private StandardUsernameCredentials retrieveExistingCredentials(final String username, final String privkey) {
-        return CredentialsMatchers.firstOrNull(
-                CredentialsProvider.lookupCredentialsInItemGroup(
-                        SSHUserPrivateKey.class,
-                        null,
-                        null,
-                        Collections.<DomainRequirement>singletonList(SSHLauncher.SSH_SCHEME)),
-                CredentialsMatchers.allOf(CredentialsMatchers.withUsername(username), new CredentialsMatcher() {
-                    public boolean matches(Credentials item) {
-                        for (String key : SSHUserPrivateKey.class.cast(item).getPrivateKeys()) {
-                            if (pemKeyEquals(key, privkey)) {
-                                return true;
-                            }
-                        }
-                        return false;
-                    }
-                }));
-    }
-
-    /**
-     * Compares two SSH private keys.
-     * There are two levels of comparison: the first is a simple string comparison with all whitespace
-     * removed. If that fails then the Base64 decoded bytes of the first PEM entity will be compared
-     * (to allow for comments in the key outside the PEM boundaries).
-     *
-     * @param key1 the first key
-     * @param key2 the second key
-     * @return {@code true} if they two keys are the same.
-     */
-    private boolean pemKeyEquals(String key1, String key2) {
-        key1 = key1.trim();
-        key2 = key2.trim();
-        return key1.replaceAll("\\s+", "").equals(key2.replace("\\s+", ""))
-                || Arrays.equals(quickNDirtyExtract(key1), quickNDirtyExtract(key2));
-    }
-
-    /**
-     * Extract the bytes of the first PEM encoded key in a string. This is a quick and dirty method just to
-     * establish if two keys are equal, we do not do any serious decoding of the key and this method could give "issues"
-     * but should be very unlikely to result in a false positive match.
-     *
-     * @param key the key to extract.
-     * @return the base64 decoded bytes from the key after discarding the key type and any header information.
-     */
-    private byte[] quickNDirtyExtract(String key) {
-        StringBuilder builder = new StringBuilder(key.length());
-        boolean begin = false;
-        boolean header = false;
-        for (String line : key.split("\\n")) {
-            line = line.trim();
-            if (line.startsWith("---") && line.endsWith("---")) {
-                if (begin && line.contains("---END")) {
-                    break;
-                }
-                if (!begin && line.contains("---BEGIN")) {
-                    header = true;
-                    begin = true;
-                    continue;
-                }
-            }
-            if (line == null || line.isBlank()) {
-                header = false;
-                continue;
-            }
-            if (!header) {
-                builder.append(line);
-            }
-        }
-        return Base64.decodeBase64(builder.toString());
     }
 
     static boolean isNullOrEmpty(final String value) {

@@ -358,7 +358,7 @@ limitations under the License.
         <artifactId>maven-hpi-plugin</artifactId>
         <extensions>true</extensions>
         <configuration>
-          <compatibleSinceVersion>2.9</compatibleSinceVersion>
+          <compatibleSinceVersion>2.14</compatibleSinceVersion>
         </configuration>
       </plugin>
 

@@ -23,7 +23,6 @@ import com.google.common.collect.ImmutableSortedSet;
 import com.google.common.collect.Iterables;
 import com.google.common.hash.HashCode;
 import com.google.inject.Module;
-import com.thoughtworks.xstream.converters.UnmarshallingContext;
 import edu.umd.cs.findbugs.annotations.CheckForNull;
 import hudson.Extension;
 import hudson.FilePath;
@@ -36,8 +35,6 @@ import hudson.security.ACL;
 import hudson.security.AccessControlled;
 import hudson.util.FormValidation;
 import hudson.util.ListBoxModel;
-import hudson.util.Secret;
-import hudson.util.XStream2;
 import java.io.IOException;
 import java.io.InputStream;
 import java.net.URLConnection;
@@ -62,8 +59,6 @@ import org.jclouds.blobstore.domain.BlobMetadata;
 import org.jclouds.domain.Location;
 import org.jclouds.logging.jdk.config.JDKLoggingModule;
 import org.jclouds.providers.Providers;
-import org.kohsuke.accmod.Restricted;
-import org.kohsuke.accmod.restrictions.DoNotUse;
 import org.kohsuke.stapler.AncestorInPath;
 import org.kohsuke.stapler.DataBoundConstructor;
 import org.kohsuke.stapler.QueryParameter;
@@ -85,13 +80,6 @@ public class BlobStoreProfile implements Describable<BlobStoreProfile> {
     private String credentialsId;
     private final boolean trustAll;
 
-    /** @deprecated Not used anymore, but retained for backward compatibility during deserialization. */
-    @Deprecated
-    private final transient String identity;
-    /** @deprecated Not used anymore, but retained for backward compatibility during deserialization. */
-    @Deprecated
-    private final transient String credential;
-
     @DataBoundConstructor
     public BlobStoreProfile(
             final String profileName,
@@ -106,8 +94,6 @@ public class BlobStoreProfile implements Describable<BlobStoreProfile> {
         this.endPointUrl = endPointUrl;
         this.locationId = locationId;
         this.trustAll = trustAll;
-        this.identity = null;
-        this.credential = null;
     }
 
     public boolean getTrustAll() {
@@ -505,26 +491,6 @@ public class BlobStoreProfile implements Describable<BlobStoreProfile> {
                 return FormValidation.error(
                         "Unable to check the location id, please check if the credentials you provided are correct.",
                         ex);
-            }
-        }
-    }
-
-    @Restricted(DoNotUse.class)
-    public static class ConverterImpl extends XStream2.PassthruConverter<BlobStoreProfile> {
-        static final Logger LOGGER = Logger.getLogger(ConverterImpl.class.getName());
-
-        public ConverterImpl(XStream2 xstream) {
-            super(xstream);
-        }
-
-        @Override
-        protected void callback(BlobStoreProfile bsp, UnmarshallingContext context) {
-            if ((null == bsp.getCredentialsId() || bsp.getCredentialsId().isEmpty())
-                    && null != bsp.identity
-                    && !bsp.identity.isEmpty()) {
-                final String description = "JClouds BlobStore " + bsp.profileName + " - auto-migrated";
-                bsp.setCredentialsId(CredentialsHelper.convertCredentials(
-                        description, bsp.identity, Secret.fromString(bsp.credential)));
             }
         }
     }

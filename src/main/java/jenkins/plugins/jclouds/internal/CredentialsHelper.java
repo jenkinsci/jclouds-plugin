@@ -53,7 +53,7 @@ public final class CredentialsHelper {
     static final Logger LOGGER = Logger.getLogger(CredentialsHelper.class.getName());
 
     /**
-     * Stores a new credentials record (Used only during migration).
+     * Stores a new credentials record in the global domain of the system store.
      * @param u The new credentials to store;
      * @return The Id of the new record or {@code null} on failure.
      * @throws IOException on error.
@@ -94,10 +94,10 @@ public final class CredentialsHelper {
     }
 
     /**
-     * Converts old identity/credential new UsernamePassword credential-plugin record.
+     * Stores an identity/credential pair as a new UsernamePassword credentials record.
      * @param description The for the credentials record.
-     * @param identity The old identity (AKA username).
-     * @param credential The old credential (AKA password).
+     * @param identity The identity (AKA username).
+     * @param credential The credential (AKA password).
      * @return The Id of the newly created  credential-plugin record.
      */
     public static String convertCredentials(final String description, final String identity, final Secret credential) {
@@ -106,7 +106,7 @@ public final class CredentialsHelper {
                     CredentialsScope.SYSTEM, null, description, identity, Secret.toString(credential));
             return storeCredentials(u);
         } catch (IOException | FormException e) {
-            LOGGER.warning(String.format("Error while migrating identity/credentials: %s", e.getMessage()));
+            LOGGER.warning(String.format("Error while storing identity/credentials: %s", e.getMessage()));
         }
         return null;
     }

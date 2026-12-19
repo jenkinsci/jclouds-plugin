@@ -15,25 +15,14 @@
  */
 package jenkins.plugins.jclouds.compute;
 
-import static hudson.util.ReflectionUtils.*;
-
 import edu.umd.cs.findbugs.annotations.NonNull;
 import edu.umd.cs.findbugs.annotations.Nullable;
-import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import hudson.Extension;
 import hudson.model.Describable;
 import hudson.model.Descriptor;
 import hudson.util.ListBoxModel;
-import java.lang.reflect.Field;
-import java.util.UUID;
-import java.util.regex.Pattern;
 import jenkins.model.Jenkins;
 import jenkins.plugins.jclouds.config.ConfigHelper;
-import jenkins.plugins.jclouds.config.JCloudsConfig;
-import jenkins.plugins.jclouds.config.UserDataScript.UserDataScriptProvider;
-import org.jenkinsci.lib.configprovider.ConfigProvider;
-import org.jenkinsci.lib.configprovider.model.Config;
-import org.jenkinsci.plugins.configfiles.GlobalConfigFiles;
 import org.kohsuke.stapler.DataBoundConstructor;
 import org.kohsuke.stapler.QueryParameter;
 import org.kohsuke.stapler.verb.POST;
@@ -51,36 +40,6 @@ public final class UserData implements Describable<UserData> {
     @DataBoundConstructor
     public UserData(final String fileId) {
         this.fileId = fileId;
-    }
-
-    @NonNull
-    static UserData createFromData(final String data, final String name) {
-        ConfigProvider provider = ConfigProvider.all().get(UserDataScriptProvider.class);
-        for (ConfigProvider p : ConfigProvider.all()) {
-            if (p instanceof JCloudsConfig) {
-                String sig = ((JCloudsConfig) p).getSignature();
-                if (Pattern.compile(sig, Pattern.DOTALL).matcher(data).find()) {
-                    provider = p;
-                    break;
-                }
-            }
-        }
-        final String id = UUID.randomUUID().toString();
-        Config c = provider.newConfig(id);
-        setField(getConfigField("name"), c, name);
-        setField(getConfigField("comment"), c, "auto-migrated");
-        setField(getConfigField("content"), c, data);
-
-        // migrated data is stored on global scopq
-        GlobalConfigFiles.get().save(c);
-        return new UserData(c.id);
-    }
-
-    @SuppressFBWarnings("NP_NULL_ON_SOME_PATH_FROM_RETURN_VALUE")
-    private static Field getConfigField(String name) {
-        Field field = findField(Config.class, name);
-        field.setAccessible(true);
-        return field;
     }
 
     @Extension

@@ -4,11 +4,10 @@ import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.hasItem;
-import static org.hamcrest.Matchers.not;
-import static org.hamcrest.Matchers.notNullValue;
+import static org.hamcrest.Matchers.nullValue;
 
 import com.cloudbees.plugins.credentials.CredentialsScope;
-import com.cloudbees.plugins.credentials.common.StandardUsernamePasswordCredentials;
+import com.cloudbees.plugins.credentials.SystemCredentialsProvider;
 import com.cloudbees.plugins.credentials.impl.UsernamePasswordCredentialsImpl;
 import hudson.model.Items;
 import hudson.util.FormValidation;
@@ -105,25 +104,23 @@ class BlobStoreProfileDescriptorTest {
     }
 
     @Test
-    void testOldIdentityAndCredentialAreMigratedToCredentials() {
+    void testIdentityAndCredentialOfVersionsBefore2_11AreIgnored() {
         final String xml = "<jenkins.plugins.jclouds.blobstore.BlobStoreProfile>"
                 + "<profileName>old</profileName><providerName>transient</providerName>"
                 + "<identity>olduser</identity><credential>oldsecret</credential>"
                 + "</jenkins.plugins.jclouds.blobstore.BlobStoreProfile>";
+        final int credentials =
+                SystemCredentialsProvider.getInstance().getCredentials().size();
 
         final BlobStoreProfile p = (BlobStoreProfile) Items.XSTREAM2.fromXML(xml);
 
-        assertThat(p.getCredentialsId(), notNullValue());
-        assertThat(p.getCredentialsId(), not(equalTo(credId)));
-        final StandardUsernamePasswordCredentials c =
-                (StandardUsernamePasswordCredentials) CredentialsHelper.getCredentialsById(p.getCredentialsId());
-        assertThat(c.getUsername(), equalTo("olduser"));
-        assertThat(c.getPassword().getPlainText(), equalTo("oldsecret"));
-        assertThat(c.getDescription(), equalTo("JClouds BlobStore old - auto-migrated"));
+        assertThat(p.getProfileName(), equalTo("old"));
+        assertThat(p.getCredentialsId(), nullValue());
+        assertThat(SystemCredentialsProvider.getInstance().getCredentials().size(), equalTo(credentials));
     }
 
     @Test
-    void testProfileWithCredentialsIsNotMigrated() {
+    void testProfileIsLoaded() {
         final String xml = "<jenkins.plugins.jclouds.blobstore.BlobStoreProfile>"
                 + "<profileName>new</profileName><providerName>transient</providerName>"
                 + "<credentialsId>" + credId + "</credentialsId>"
