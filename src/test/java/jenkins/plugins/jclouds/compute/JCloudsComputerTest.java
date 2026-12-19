@@ -7,6 +7,7 @@ import static jenkins.plugins.jclouds.compute.StubAgents.createCloud;
 import static jenkins.plugins.jclouds.compute.StubAgents.registered;
 import static jenkins.plugins.jclouds.compute.StubAgents.status;
 import static org.hamcrest.MatcherAssert.assertThat;
+import static org.hamcrest.Matchers.anyOf;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.not;
@@ -85,7 +86,9 @@ class JCloudsComputerTest {
         assertThat(registered(j, agent), notNullValue());
         assertThat(status(c, agent), equalTo(NodeMetadata.Status.RUNNING));
 
-        assertThat(delete(j, "provisioner", agent), equalTo(200));
+        // JCloudsCleanupThread and JCloudsRetentionStrategy periodically delete idle agents pending delete,
+        // too. If one of them comes first, the agent is already gone.
+        assertThat(delete(j, "provisioner", agent), anyOf(equalTo(200), equalTo(404)));
         assertThat(registered(j, agent), nullValue());
         assertThat(status(c, agent), not(equalTo(NodeMetadata.Status.RUNNING)));
     }
