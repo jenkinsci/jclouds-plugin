@@ -43,10 +43,21 @@ class JCloudsRetentionStrategyTest {
         final JCloudsSlave agent = onlineWithoutRetention(j, c);
         Thread.sleep(10);
 
-        strategy.check(computer(agent));
+        checkIfPresent(agent);
 
         assertThat(registered(j, agent), nullValue());
         assertThat(status(c, agent), not(equalTo(NodeMetadata.Status.RUNNING)));
+    }
+
+    /**
+     * Runs the strategy's check, unless the agent is already gone: the periodic retention check
+     * of Jenkins runs the same strategy and may remove an agent before the test does.
+     */
+    private void checkIfPresent(JCloudsSlave agent) {
+        final JCloudsComputer c = computer(agent);
+        if (null != c) {
+            strategy.check(c);
+        }
     }
 
     /**
@@ -138,7 +149,8 @@ class JCloudsRetentionStrategyTest {
     @Test
     void testBusyAgentIsKeptUntilItIsIdle(JenkinsRule j) throws Exception {
         final JCloudsCloud c = createCloud(j, 30, 0);
-        final JCloudsSlave agent = onlineWithoutRetention(j, c);
+        final JCloudsSlave agent =
+                agent(j, c).retentionTime(60).retentionStrategy(strategy).online();
         final OneShotEvent release = new OneShotEvent();
         final FreeStyleProject p = j.createFreeStyleProject();
         p.setAssignedNode(agent);
@@ -152,6 +164,8 @@ class JCloudsRetentionStrategyTest {
         });
         final Future<FreeStyleBuild> build = p.scheduleBuild2(0);
         awaitCondition(() -> !computer(agent).isIdle(), "build running on the agent");
+        // Only now, so that the periodic retention check of Jenkins cannot remove the idle agent before.
+        agent.setOverrideRetentionTime(0);
         Thread.sleep(10);
 
         strategy.check(computer(agent));
@@ -160,9 +174,9 @@ class JCloudsRetentionStrategyTest {
 
         release.signal();
         j.assertBuildStatusSuccess(build);
-        awaitCondition(() -> computer(agent).isIdle(), "agent idle");
+        awaitCondition(() -> null == computer(agent) || computer(agent).isIdle(), "agent idle");
         Thread.sleep(10);
-        strategy.check(computer(agent));
+        checkIfPresent(agent);
         assertThat(registered(j, agent), nullValue());
     }
 
@@ -192,8 +206,8 @@ class JCloudsRetentionStrategyTest {
         assertThat(registered(j, agent), notNullValue());
         release.signal();
         j.assertBuildStatusSuccess(build);
-        awaitCondition(() -> computer(agent).isIdle(), "agent idle");
-        strategy.check(computer(agent));
+        awaitCondition(() -> null == computer(agent) || computer(agent).isIdle(), "agent idle");
+        checkIfPresent(agent);
         assertThat(registered(j, agent), nullValue());
     }
 

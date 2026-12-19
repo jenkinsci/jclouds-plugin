@@ -57,22 +57,29 @@ public class MetaDataPublisher {
     }
 
     public void publish(String nodeId, String msg, Map<String, String> data) {
-
-        NodeMetadata nmd = c.getCompute().getNodeMetadata(nodeId);
         final String providerName = c.providerName;
+        final boolean nova = providerName.equals("openstack-nova");
+        if (!nova && !providerName.equals("google-compute-engine")) {
+            LOGGER.info(String.format(
+                    "Updating custom metadata not implemented for cloud %s (provider: %s).", c.name, providerName));
+            return;
+        }
         try {
-            if (providerName.equals("openstack-nova")) {
-                LOGGER.info(msg);
+            final NodeMetadata nmd = c.getCompute().getNodeMetadata(nodeId);
+            if (null == nmd) {
+                LOGGER.warning(
+                        String.format("Instance %s not found in cloud %s, no metadata published", nodeId, c.name));
+                return;
+            }
+            LOGGER.info(msg);
+            if (nova) {
                 String region = getLocationPart(nmd, REGION);
                 String sid = nmd.getId().replaceFirst("^" + region + "/", "");
                 NovaApi napi = c.newApi(NovaApi.class);
                 ServerApi sapi = napi.getServerApi(region);
                 data.putAll(sapi.getMetadata(sid));
                 sapi.updateMetadata(sid, data);
-                return;
-            }
-            if (providerName.equals("google-compute-engine")) {
-                LOGGER.info(msg);
+            } else {
                 String instance = nmd.getName();
                 String zone = getLocationPart(nmd, ZONE);
                 GoogleComputeEngineApi gce = c.newApi(GoogleComputeEngineApi.class);
@@ -80,13 +87,9 @@ public class MetaDataPublisher {
                 Metadata md = ia.get(instance).metadata().clone();
                 md.putAll(data);
                 ia.setMetadata(instance, md);
-                return;
             }
         } catch (Exception x) {
-            LOGGER.log(Level.WARNING, "Failed to set JNLP properties", x);
-            return;
+            LOGGER.log(Level.WARNING, String.format("Failed to publish metadata to instance %s", nodeId), x);
         }
-        LOGGER.info(
-                "Updating custom metadata not implemented for cloud %s (provider: %s).".format(c.name, providerName));
     }
 }
