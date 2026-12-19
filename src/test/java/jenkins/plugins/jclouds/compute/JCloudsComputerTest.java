@@ -78,9 +78,9 @@ class JCloudsComputerTest {
         security(j);
 
         // An idle agent: Back to the list of agents.
-        assertThat(redirect(j, "provisioner", agent), equalTo(new URL(j.getURL(), "computer/")));
+        assertThat(redirect(j, "provisioner", agent), equalTo(resolve(j.getURL(), "computer/")));
         assertTrue(agent.isPendingDelete());
-        assertTrue(computer(agent).isTemporarilyOffline());
+        assertThat(computer(agent).getNode().getTemporaryOfflineCause(), notNullValue());
         assertThat(computer(agent).getOfflineCauseReason(), equalTo(Messages.DELETED_CAUSE()));
         assertThat(registered(j, agent), notNullValue());
         assertThat(status(c, agent), equalTo(NodeMetadata.Status.RUNNING));
@@ -111,7 +111,7 @@ class JCloudsComputerTest {
         // Even clicking "Delete agent" a second time does not kill a busy agent. Both times, the agent's page
         // shows that it will be removed after its build.
         security(j);
-        final URL page = new URL(j.getURL(), "computer/" + agent.getNodeName() + "/");
+        final URL page = resolve(j.getURL(), "computer/" + agent.getNodeName() + "/");
         assertThat(redirect(j, "provisioner", agent), equalTo(page));
         assertThat(computer(agent).getOfflineCauseReason(), equalTo(Messages.DELETED_WHEN_IDLE_CAUSE()));
         assertThat(
@@ -148,7 +148,7 @@ class JCloudsComputerTest {
     }
 
     private static URL url(JenkinsRule j, JCloudsSlave agent) throws Exception {
-        return new URL(j.getURL(), "computer/" + agent.getNodeName() + "/doDelete");
+        return resolve(j.getURL(), "computer/" + agent.getNodeName() + "/doDelete");
     }
 
     /** Clicks "Delete agent" as the given user. */
@@ -161,7 +161,7 @@ class JCloudsComputerTest {
     private static URL redirect(JenkinsRule j, String user, JCloudsSlave agent) throws Exception {
         final WebResponse rsp = click(j, user, agent);
         assertThat(rsp.getStatusCode(), equalTo(302));
-        return new URL(url(j, agent), rsp.getResponseHeaderValue("Location"));
+        return resolve(url(j, agent), rsp.getResponseHeaderValue("Location"));
     }
 
     private static WebResponse click(JenkinsRule j, String user, JCloudsSlave agent) throws Exception {
@@ -170,5 +170,9 @@ class JCloudsComputerTest {
         // Not following the redirect, so its target can be checked.
         wc.getOptions().setRedirectEnabled(false);
         return wc.loadWebResponse(wc.addCrumb(new WebRequest(url(j, agent), HttpMethod.POST)));
+    }
+
+    private static URL resolve(URL base, String path) throws Exception {
+        return base.toURI().resolve(path).toURL();
     }
 }
