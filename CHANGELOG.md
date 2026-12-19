@@ -1,6 +1,7 @@
 ## Changelog
 
 ### Version 2.48 (unreleased)
+- Fix merging user data and listing templates with the CLI ([#383](https://github.com/jenkinsci/jclouds-plugin/pull/383))
 - Fix copying templates, and save templates created with the CLI ([#382](https://github.com/jenkinsci/jclouds-plugin/pull/382))
 - Fix exporting and importing templates with the CLI ([#381](https://github.com/jenkinsci/jclouds-plugin/pull/381))
 - Fix the metadata publishing for unsupported providers ([#380](https://github.com/jenkinsci/jclouds-plugin/pull/380))
