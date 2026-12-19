@@ -197,7 +197,7 @@ class InFlightCountingTest {
         final JCloudsCloud c = createCloud(j, 10);
         final CreatingTemplate t = template(c, 1, null);
 
-        supplementalBuild(j, 1).scheduleBuild2(0);
+        final QueueTaskFuture<FreeStyleBuild> f = supplementalBuild(j, 1).scheduleBuild2(0);
         awaitCondition(() -> c.getOccupancy().total() == 1, "supplemental node in flight");
         assertThat(c.getOccupancy().of("tpl-a"), equalTo(0));
         t.createPermits.release(1);
@@ -207,6 +207,10 @@ class InFlightCountingTest {
         assertThat(provision(c, 5), hasSize(1));
         assertThat(c.getOccupancy().total(), equalTo(2));
         assertThat(c.getOccupancy().of("tpl-a"), equalTo(1));
+
+        // Let the build finish, so that it does not write to its directory while Jenkins shuts down.
+        release.signal();
+        j.assertBuildStatusSuccess(f.get(60, TimeUnit.SECONDS));
     }
 
     @Test
