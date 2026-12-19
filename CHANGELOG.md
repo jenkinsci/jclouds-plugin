@@ -1,6 +1,7 @@
 ## Changelog
 
 ### Version 2.48 (unreleased)
+- Fix logging errors of supplemental nodes, and keep an interrupt while they launch ([#384](https://github.com/jenkinsci/jclouds-plugin/pull/384))
 - Fix merging user data and listing templates with the CLI ([#383](https://github.com/jenkinsci/jclouds-plugin/pull/383))
 - Fix copying templates, and save templates created with the CLI ([#382](https://github.com/jenkinsci/jclouds-plugin/pull/382))
 - Fix exporting and importing templates with the CLI ([#381](https://github.com/jenkinsci/jclouds-plugin/pull/381))
