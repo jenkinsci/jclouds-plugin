@@ -20,6 +20,7 @@ import hudson.Extension;
 import hudson.cli.CLICommand;
 import jenkins.model.Jenkins;
 import jenkins.plugins.jclouds.compute.JCloudsCloud;
+import jenkins.plugins.jclouds.internal.XmlNames;
 import org.kohsuke.args4j.Argument;
 
 /**
@@ -56,7 +57,7 @@ public class JCloudsCopyCloudCommand extends CLICommand {
         }
         String xml = Jenkins.XSTREAM.toXML(cFrom);
         // Not great, but template name is final
-        xml = xml.replaceFirst("<name>.*</name>", "<name>" + to + "</name>");
+        xml = XmlNames.withName(xml, to);
         try {
             JCloudsCloud cTo = (JCloudsCloud) Jenkins.XSTREAM.fromXML(xml);
             Jenkins.get().clouds.add(cTo);

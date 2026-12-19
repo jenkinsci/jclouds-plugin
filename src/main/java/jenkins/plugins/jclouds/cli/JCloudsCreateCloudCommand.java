@@ -23,6 +23,7 @@ import java.nio.charset.StandardCharsets;
 import jenkins.model.Jenkins;
 import jenkins.plugins.jclouds.compute.JCloudsCloud;
 import jenkins.plugins.jclouds.compute.JCloudsSlaveTemplate;
+import jenkins.plugins.jclouds.internal.XmlNames;
 import org.kohsuke.args4j.Argument;
 import org.kohsuke.args4j.Option;
 
@@ -58,7 +59,7 @@ public class JCloudsCreateCloudCommand extends CLICommand {
 
         String xml = new String(stdin.readAllBytes(), StandardCharsets.UTF_8);
         // Not great, but cloud name is final
-        xml = xml.replaceFirst("<name>.*</name>", "<name>" + name + "</name>");
+        xml = XmlNames.withName(xml, name);
         JCloudsCloud c = null;
         try {
             c = (JCloudsCloud) Jenkins.XSTREAM.fromXML(xml);
