@@ -15,7 +15,6 @@
  */
 package jenkins.plugins.jclouds.cli;
 
-import com.thoughtworks.xstream.XStreamException;
 import hudson.Extension;
 import hudson.cli.CLICommand;
 import java.io.PrintStream;
@@ -61,11 +60,7 @@ public class JCloudsCreateCloudCommand extends CLICommand {
         // Not great, but cloud name is final
         xml = XmlNames.withName(xml, name);
         JCloudsCloud c = null;
-        try {
-            c = (JCloudsCloud) Jenkins.XSTREAM.fromXML(xml);
-        } catch (XStreamException e) {
-            throw new IllegalStateException("Unable to parse input: " + e.toString());
-        }
+        c = CliHelper.fromXML(xml, JCloudsCloud.class);
         PrintStream devnull = CliHelper.getDevNull();
         CliHelper.validateCloudCredentials(c, xml, verbose ? stdout : devnull);
         for (JCloudsSlaveTemplate tpl : c.getTemplates()) {

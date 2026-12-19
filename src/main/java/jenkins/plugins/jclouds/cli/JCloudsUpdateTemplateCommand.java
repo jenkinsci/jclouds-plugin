@@ -15,7 +15,6 @@
  */
 package jenkins.plugins.jclouds.cli;
 
-import com.thoughtworks.xstream.XStreamException;
 import hudson.Extension;
 import hudson.cli.CLICommand;
 import java.nio.charset.StandardCharsets;
@@ -62,11 +61,7 @@ public class JCloudsUpdateTemplateCommand extends CLICommand {
 
         String xml = new String(stdin.readAllBytes(), StandardCharsets.UTF_8);
         JCloudsSlaveTemplate ntpl = null;
-        try {
-            ntpl = (JCloudsSlaveTemplate) Jenkins.XSTREAM.fromXML(xml);
-        } catch (XStreamException e) {
-            throw new IllegalStateException("Unable to parse input: " + e.toString());
-        }
+        ntpl = CliHelper.fromXML(xml, JCloudsSlaveTemplate.class);
         if (!ntpl.name.equals(name) && null != c.getTemplate(ntpl.name)) {
             throw new IllegalStateException(
                     String.format("Unable to rename template: A template with the name %s already exists", ntpl.name));

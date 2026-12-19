@@ -15,7 +15,6 @@
  */
 package jenkins.plugins.jclouds.cli;
 
-import com.thoughtworks.xstream.XStreamException;
 import hudson.Extension;
 import hudson.cli.CLICommand;
 import java.io.PrintStream;
@@ -69,11 +68,7 @@ public class JCloudsUpdateCloudCommand extends CLICommand {
 
         String xml = new String(stdin.readAllBytes(), StandardCharsets.UTF_8);
         JCloudsCloud nc = null;
-        try {
-            nc = (JCloudsCloud) Jenkins.XSTREAM.fromXML(xml);
-        } catch (XStreamException e) {
-            throw new IllegalStateException("Unable to parse input: " + e.toString());
-        }
+        nc = CliHelper.fromXML(xml, JCloudsCloud.class);
         if (!nc.name.equals(name) && null != Jenkins.get().clouds.getByName(nc.name)) {
             throw new IllegalStateException(
                     String.format("Unable to rename cloud profile: A cloud with the name %s already exists", nc.name));

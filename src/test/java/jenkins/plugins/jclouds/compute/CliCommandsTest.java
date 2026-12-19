@@ -65,6 +65,18 @@ class CliCommandsTest {
     }
 
     @Test
+    void testProvisionFindsTheCloudOfTheTemplate(JenkinsRule j) throws Exception {
+        // With more than one cloud, the cloud is found by the template.
+        TestHelper.createTestCloud(j, "other");
+        final JCloudsCloud c = createCloud(j, 0);
+        provisioningTemplate(j, c);
+
+        final CLICommandInvoker.Result res = new CLICommandInvoker(j, "jclouds-provision").invokeWithArgs("tpl");
+        assertThat(res, failedWith(2));
+        assertThat(res.stderr(), containsString("cloud profile: \"" + CLOUD + "\""));
+    }
+
+    @Test
     void testProvisionStopsAtTheCloudsCap(JenkinsRule j) throws Exception {
         final JCloudsCloud c = createCloud(j, 0);
         provisioningTemplate(j, c);

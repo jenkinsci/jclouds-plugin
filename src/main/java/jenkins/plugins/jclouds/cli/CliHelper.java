@@ -15,6 +15,7 @@
  */
 package jenkins.plugins.jclouds.cli;
 
+import com.thoughtworks.xstream.XStreamException;
 import hudson.slaves.Cloud;
 import hudson.util.EditDistance;
 import java.io.PrintStream;
@@ -43,6 +44,29 @@ class CliHelper {
             }
         }
         return ret;
+    }
+
+    /**
+     * Reads an object of the expected type from XML.
+     *
+     * @param xml The XML to read.
+     * @param type The expected type.
+     * @return The object.
+     * @throws IllegalStateException if the XML is invalid or contains another type.
+     */
+    public static <T> T fromXML(String xml, Class<T> type) {
+        final Object o;
+        try {
+            o = Jenkins.XSTREAM.fromXML(xml);
+        } catch (XStreamException e) {
+            throw new IllegalStateException("Unable to parse input: " + e.toString());
+        }
+        if (!type.isInstance(o)) {
+            throw new IllegalStateException(String.format(
+                    "Unable to parse input: Expected %s, but got %s",
+                    type.getSimpleName(), null == o ? "nothing" : o.getClass().getSimpleName()));
+        }
+        return type.cast(o);
     }
 
     public static PrintStream getDevNull() {

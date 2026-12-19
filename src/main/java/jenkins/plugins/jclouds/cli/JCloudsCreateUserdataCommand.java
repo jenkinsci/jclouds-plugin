@@ -15,7 +15,6 @@
  */
 package jenkins.plugins.jclouds.cli;
 
-import com.thoughtworks.xstream.XStreamException;
 import hudson.Extension;
 import hudson.cli.CLICommand;
 import java.io.IOException;
@@ -51,8 +50,6 @@ import org.kohsuke.args4j.Option;
 @Extension
 public class JCloudsCreateUserdataCommand extends CLICommand {
 
-    private static final String REPL_FMT = "  <replacement old=\"%s\" new=\"%s\"/>%n";
-
     @Option(
             name = "--overwrite",
             forbids = {"--merge"},
@@ -82,12 +79,7 @@ public class JCloudsCreateUserdataCommand extends CLICommand {
         Jenkins.get().checkPermission(Jenkins.ADMINISTER);
 
         String xml = new String(stdin.readAllBytes(), StandardCharsets.UTF_8);
-        ConfigExport ce;
-        try {
-            ce = (ConfigExport) Jenkins.XSTREAM.fromXML(xml);
-        } catch (XStreamException e) {
-            throw new IllegalStateException("Unable to parse input: " + e.toString());
-        }
+        final ConfigExport ce = CliHelper.fromXML(xml, ConfigExport.class);
         List<Config> cfgs = ce.configData;
         if (null != ce.getEncryptedConfigData()) {
             if (null == cred) {
@@ -95,11 +87,7 @@ public class JCloudsCreateUserdataCommand extends CLICommand {
             }
             CryptoHelper ch = new CryptoHelper(cred);
             xml = ch.decrypt(ce.getEncryptedConfigData());
-            try {
-                cfgs = (List<Config>) Jenkins.XSTREAM.fromXML(xml);
-            } catch (XStreamException e) {
-                throw new IllegalStateException("Unable to parse input: " + e.toString());
-            }
+            cfgs = CliHelper.fromXML(xml, List.class);
         }
 
         if (merge) {
@@ -120,33 +108,33 @@ public class JCloudsCreateUserdataCommand extends CLICommand {
                 //   - if the same id does not exist in the existing configs and the hash does not yet
                 //     exist, just add it to newCfgs (regular import without replacement).
                 List<Config> newCfgs = new ArrayList<>();
-                StringBuilder repl = new StringBuilder();
+                Replacements repl = new Replacements();
                 for (Config cfg : cfgs) {
                     String oHash = existingHashes.get(cfg.id);
                     String nHash = newHashes.get(cfg.id);
-                    if (null != oHash && oHash.equals(nHash)) {
-                        continue;
-                    }
-                    if (null != oHash && !oHash.equals(nHash)) {
-                        Config ncfg = dupCfg(cfg);
-                        newCfgs.add(ncfg);
-                        repl.append(String.format(REPL_FMT, cfg.id, ncfg.id));
-                        continue;
-                    }
-                    if (null == oHash) {
-                        for (Map.Entry<String, String> entry : existingHashes.entrySet()) {
-                            if (entry.getValue().equals(nHash)) {
-                                repl.append(String.format(REPL_FMT, cfg.id, entry.getKey()));
-                                break;
-                            }
+                    if (null != oHash) {
+                        if (!oHash.equals(nHash)) {
+                            Config ncfg = dupCfg(cfg);
+                            newCfgs.add(ncfg);
+                            repl.add(cfg.id, ncfg.id);
                         }
                         continue;
                     }
-                    newCfgs.add(cfg);
+                    String existingId = null;
+                    for (Map.Entry<String, String> entry : existingHashes.entrySet()) {
+                        if (entry.getValue().equals(nHash)) {
+                            existingId = entry.getKey();
+                            break;
+                        }
+                    }
+                    if (null != existingId) {
+                        repl.add(cfg.id, existingId);
+                    } else {
+                        newCfgs.add(cfg);
+                    }
                 }
                 if (!repl.isEmpty()) {
-                    repl.insert(0, String.format("<replacements>%n")).append("</replacements>");
-                    stdout.println(repl.toString());
+                    stdout.println(repl.toXML());
                 }
                 cfgs = newCfgs;
             } catch (NoSuchAlgorithmException e) {

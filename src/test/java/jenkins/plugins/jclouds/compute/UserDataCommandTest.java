@@ -188,7 +188,7 @@ class UserDataCommandTest {
             }
         }
         assertThat(newcfgs.size(), equalTo(cfgs.size() + 1));
-        assertThat(res.stdout(), containsString(String.format("<replacement old=\"%s\" new=\"%s\"", origId, newId)));
+        assertThat(res.stdout(), containsString(String.format("<replacement from=\"%s\" to=\"%s\"/>", origId, newId)));
     }
 
     @Test
