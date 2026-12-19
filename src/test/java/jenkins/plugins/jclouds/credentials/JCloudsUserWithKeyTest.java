@@ -127,7 +127,7 @@ class JCloudsUserWithKeyTest {
 
         final JenkinsRule.WebClient wc = j.createWebClient();
         final WebRequest req = new WebRequest(
-                new URL(j.getURL(), "manage/credentials/store/system/domain/_/createCredentials"), HttpMethod.POST);
+                resolve(j.getURL(), "manage/credentials/store/system/domain/_/createCredentials"), HttpMethod.POST);
         req.setEncodingType(FormEncodingType.MULTIPART);
         final List<NameValuePair> params = new ArrayList<>();
         params.add(new NameValuePair("json", form.toString()));
@@ -140,5 +140,9 @@ class JCloudsUserWithKeyTest {
         req.setAdditionalHeader(issuer.getDescriptor().getCrumbRequestField(), issuer.getCrumb((ServletRequest) null));
         wc.getPage(req);
         assertThat(SystemCredentialsProvider.getInstance().getCredentials().isEmpty(), equalTo(false));
+    }
+
+    private static URL resolve(URL base, String path) throws Exception {
+        return base.toURI().resolve(path).toURL();
     }
 }

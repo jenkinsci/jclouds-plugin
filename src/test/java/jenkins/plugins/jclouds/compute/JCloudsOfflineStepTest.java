@@ -7,6 +7,8 @@ import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.equalTo;
+import static org.hamcrest.Matchers.notNullValue;
+import static org.hamcrest.Matchers.nullValue;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -40,7 +42,7 @@ class JCloudsOfflineStepTest {
         final FreeStyleBuild b = j.buildAndAssertStatus(Result.FAILURE, p);
 
         j.assertLogContains("NOTICE: Setting node", b);
-        assertTrue(computer(agent).isTemporarilyOffline());
+        assertThat(computer(agent).getNode().getTemporaryOfflineCause(), notNullValue());
         // The message is expanded, and names the build.
         assertThat(
                 computer(agent).getOfflineCauseReason(),
@@ -56,7 +58,7 @@ class JCloudsOfflineStepTest {
         final FreeStyleBuild b = j.buildAndAssertStatus(Result.UNSTABLE, p);
 
         j.assertLogContains("Skipping action, build result is UNSTABLE", b);
-        assertFalse(computer(agent).isTemporarilyOffline());
+        assertThat(computer(agent).getNode().getTemporaryOfflineCause(), nullValue());
     }
 
     @Test
@@ -67,7 +69,7 @@ class JCloudsOfflineStepTest {
 
         j.buildAndAssertStatus(Result.UNSTABLE, p);
 
-        assertTrue(computer(agent).isTemporarilyOffline());
+        assertThat(computer(agent).getNode().getTemporaryOfflineCause(), notNullValue());
     }
 
     @Test
@@ -81,7 +83,7 @@ class JCloudsOfflineStepTest {
         final FreeStyleBuild b = j.buildAndAssertStatus(Result.FAILURE, p);
 
         j.assertLogContains("Not a jclouds instance", b);
-        assertFalse(other.toComputer().isTemporarilyOffline());
+        assertThat(other.toComputer().getNode().getTemporaryOfflineCause(), nullValue());
     }
 
     @Test

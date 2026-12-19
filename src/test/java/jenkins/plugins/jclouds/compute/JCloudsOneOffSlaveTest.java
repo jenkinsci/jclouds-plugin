@@ -36,7 +36,7 @@ class JCloudsOneOffSlaveTest {
         final FreeStyleBuild b = j.buildAndAssertSuccess(p);
 
         j.assertLogContains("Taking single-use agent " + agent.getNodeName() + " offline.", b);
-        assertTrue(computer(agent).isTemporarilyOffline());
+        assertThat(computer(agent).getNode().getTemporaryOfflineCause(), notNullValue());
         assertThat(
                 computer(agent).getOfflineCauseReason(),
                 containsString(jenkins.plugins.jclouds.cli.Messages.ONE_OFF_CAUSE()));
