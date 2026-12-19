@@ -1116,11 +1116,11 @@ public class JCloudsCloud extends Cloud {
             if (computer.getOfflineCauseReason().equals(CliMessages.ONE_OFF_CAUSE.getText())) {
                 break;
             }
+            // An interrupt (e.g. a cancelled provisioning or a shutdown) ends waiting.
             try {
                 LOGGER.info(String.format("Agent %s not connected yet", jcloudsSlave.getDisplayName()));
                 computer.connect(false).get();
-                Thread.sleep(5000l);
-            } catch (InterruptedException | ExecutionException e) {
+            } catch (ExecutionException e) {
                 String msg = e.getMessage();
                 if (null != msg && msg.contains("NULL agent")) {
                     throw new ExecutionException(new Throwable(msg));
@@ -1134,6 +1134,8 @@ public class JCloudsCloud extends Cloud {
                 LOGGER.warning(msg);
                 throw new ExecutionException(new Throwable(msg));
             }
+            // Also after a failed attempt, otherwise a connection, which fails at once, is retried without pause.
+            Thread.sleep(5000l);
         }
     }
 
