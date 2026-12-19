@@ -2,12 +2,15 @@ package jenkins.plugins.jclouds.compute;
 
 import static org.junit.jupiter.api.Assumptions.assumeFalse;
 
+import com.cloudbees.plugins.credentials.CredentialsScope;
+import com.cloudbees.plugins.credentials.impl.UsernamePasswordCredentialsImpl;
 import com.google.common.base.Function;
 import com.google.common.base.Predicates;
 import com.google.common.base.Strings;
 import com.google.common.collect.Maps;
 import com.google.inject.Module;
-import hudson.util.Secret;
+import hudson.model.Descriptor;
+import java.io.IOException;
 import java.util.Map;
 import jenkins.plugins.jclouds.internal.CredentialsHelper;
 import org.jclouds.compute.ComputeService;
@@ -74,7 +77,12 @@ public class ComputeTestFixture extends BaseComputeServiceContextLiveTest {
     }
 
     public String getCredentialsId() {
-        return CredentialsHelper.convertCredentials(provider, identity, Secret.fromString(credential));
+        try {
+            return CredentialsHelper.storeCredentials(
+                    new UsernamePasswordCredentialsImpl(CredentialsScope.SYSTEM, null, provider, identity, credential));
+        } catch (IOException | Descriptor.FormException e) {
+            throw new IllegalStateException(e);
+        }
     }
 
     public void setUp() {

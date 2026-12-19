@@ -37,7 +37,7 @@ public class TaskListenerLogger implements org.jclouds.logging.Logger, Serializa
     }
 
     public void error(Throwable throwable, String message, Object... args) {
-        listener.fatalError(String.format(message, args) + ": " + throwable.getCause());
+        listener.fatalError(String.format(message, args) + ": " + throwable);
     }
 
     public String getCategory() {
@@ -75,6 +75,6 @@ public class TaskListenerLogger implements org.jclouds.logging.Logger, Serializa
     }
 
     public void warn(Throwable throwable, String message, Object... args) {
-        listener.error(String.format(message, args) + ": " + throwable.getCause());
+        listener.error(String.format(message, args) + ": " + throwable);
     }
 }

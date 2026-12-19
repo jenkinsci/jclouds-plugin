@@ -18,14 +18,11 @@ package jenkins.plugins.jclouds.internal;
 import com.cloudbees.jenkins.plugins.sshcredentials.SSHUserPrivateKey;
 import com.cloudbees.plugins.credentials.CredentialsMatchers;
 import com.cloudbees.plugins.credentials.CredentialsProvider;
-import com.cloudbees.plugins.credentials.CredentialsScope;
 import com.cloudbees.plugins.credentials.CredentialsStore;
 import com.cloudbees.plugins.credentials.common.StandardUsernameCredentials;
 import com.cloudbees.plugins.credentials.common.StandardUsernamePasswordCredentials;
 import com.cloudbees.plugins.credentials.domains.Domain;
-import com.cloudbees.plugins.credentials.impl.UsernamePasswordCredentialsImpl;
 import com.trilead.ssh2.crypto.PEMDecoder;
-import hudson.model.Descriptor.FormException;
 import hudson.plugins.sshslaves.SSHLauncher;
 import hudson.security.ACL;
 import hudson.security.ACLContext;
@@ -91,24 +88,6 @@ public final class CredentialsHelper {
             return null;
         }
         return SSHLauncher.lookupSystemCredentials(id);
-    }
-
-    /**
-     * Stores an identity/credential pair as a new UsernamePassword credentials record.
-     * @param description The for the credentials record.
-     * @param identity The identity (AKA username).
-     * @param credential The credential (AKA password).
-     * @return The Id of the newly created  credential-plugin record.
-     */
-    public static String convertCredentials(final String description, final String identity, final Secret credential) {
-        try {
-            StandardUsernameCredentials u = new UsernamePasswordCredentialsImpl(
-                    CredentialsScope.SYSTEM, null, description, identity, Secret.toString(credential));
-            return storeCredentials(u);
-        } catch (IOException | FormException e) {
-            LOGGER.warning(String.format("Error while storing identity/credentials: %s", e.getMessage()));
-        }
-        return null;
     }
 
     /**
