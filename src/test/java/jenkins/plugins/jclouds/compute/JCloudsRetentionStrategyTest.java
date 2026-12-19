@@ -40,14 +40,24 @@ class JCloudsRetentionStrategyTest {
     @Test
     void testIdleAgentIsRemovedAfterItsRetentionTime(JenkinsRule j) throws Exception {
         final JCloudsCloud c = createCloud(j, 30, 0);
-        final JCloudsSlave agent =
-                agent(j, c).retentionTime(0).retentionStrategy(strategy).online();
+        final JCloudsSlave agent = onlineWithoutRetention(j, c);
         Thread.sleep(10);
 
         strategy.check(computer(agent));
 
         assertThat(registered(j, agent), nullValue());
         assertThat(status(c, agent), not(equalTo(NodeMetadata.Status.RUNNING)));
+    }
+
+    /**
+     * An agent that is online and then has a retention time of 0. Setting it only after the
+     * launch keeps the periodic retention check of Jenkins from deleting it while it connects.
+     */
+    private JCloudsSlave onlineWithoutRetention(JenkinsRule j, JCloudsCloud c) throws Exception {
+        final JCloudsSlave agent =
+                agent(j, c).retentionTime(60).retentionStrategy(strategy).online();
+        agent.setOverrideRetentionTime(0);
+        return agent;
     }
 
     @Test
@@ -128,8 +138,7 @@ class JCloudsRetentionStrategyTest {
     @Test
     void testBusyAgentIsKeptUntilItIsIdle(JenkinsRule j) throws Exception {
         final JCloudsCloud c = createCloud(j, 30, 0);
-        final JCloudsSlave agent =
-                agent(j, c).retentionTime(0).retentionStrategy(strategy).online();
+        final JCloudsSlave agent = onlineWithoutRetention(j, c);
         final OneShotEvent release = new OneShotEvent();
         final FreeStyleProject p = j.createFreeStyleProject();
         p.setAssignedNode(agent);
