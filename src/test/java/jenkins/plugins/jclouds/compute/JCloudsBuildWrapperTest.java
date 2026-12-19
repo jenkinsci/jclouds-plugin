@@ -460,7 +460,7 @@ class JCloudsBuildWrapperTest {
 
     private static String log(FreeStyleBuild b) {
         try {
-            return b.getLog();
+            return JenkinsRule.getLog(b);
         } catch (java.io.IOException e) {
             return "";
         }
