@@ -3,6 +3,7 @@ package jenkins.plugins.jclouds.compute;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.instanceOf;
+import static org.hamcrest.Matchers.not;
 import static org.hamcrest.Matchers.nullValue;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -89,6 +90,19 @@ class PhoneHomeMonitorTest {
         m.waitForPhoneHome("host1", logger);
 
         assertFalse(log().contains("Waiting for"));
+    }
+
+    @Test
+    void testNoTimeoutIfNotActivatedWithoutTimeout() throws Exception {
+        // Agents without phone home use a timeout of 0. Repeat for a while,
+        // so that the clock ticks during some of the calls.
+        final PhoneHomeMonitor m = new PhoneHomeMonitor(false, 0);
+        final long end = System.currentTimeMillis() + 200;
+        while (System.currentTimeMillis() < end) {
+            m.waitForPhoneHome("host1", logger);
+        }
+
+        assertThat(log(), not(containsString("Waiting for")));
     }
 
     @Test

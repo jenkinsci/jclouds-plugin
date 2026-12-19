@@ -138,32 +138,11 @@ final class PhoneHomeMonitor {
         long timeout = System.currentTimeMillis() + getWaitPhoneHomeTimeoutMs();
         boolean hasWaitedAtAll = false;
         while (true) {
-            long tdif = timeout - System.currentTimeMillis();
-            if (tdif < 0) {
-                ring();
-                throw new InterruptedException("wait for phone home timed out");
-            }
             if (isInterrupted) {
                 ring();
                 throw new InterruptedException("wait for phone home interrupted");
             }
-            if (isWaiting) {
-                hasWaitedAtAll = true;
-                final String tgs = getTargetString();
-                if (!tgs.isEmpty()) {
-                    final String msg =
-                            "Waiting for " + tgs + " to phone home. " + tdif / 1000 + " seconds until timeout.";
-                    LOGGER.info(msg);
-                    if (null != logger) {
-                        logger.println(msg);
-                    }
-                    if (tdif > 30000L) {
-                        // Wait exactly, but still log a message every 30sec.
-                        tdif = 30000L;
-                    }
-                    waitCondition(tdif);
-                }
-            } else {
+            if (!isWaiting) {
                 if (hasWaitedAtAll) {
                     final String msg = "Finished waiting for phone home";
                     LOGGER.info(msg);
@@ -172,6 +151,25 @@ final class PhoneHomeMonitor {
                     }
                 }
                 break;
+            }
+            long tdif = timeout - System.currentTimeMillis();
+            if (tdif < 0) {
+                ring();
+                throw new InterruptedException("wait for phone home timed out");
+            }
+            hasWaitedAtAll = true;
+            final String tgs = getTargetString();
+            if (!tgs.isEmpty()) {
+                final String msg = "Waiting for " + tgs + " to phone home. " + tdif / 1000 + " seconds until timeout.";
+                LOGGER.info(msg);
+                if (null != logger) {
+                    logger.println(msg);
+                }
+                if (tdif > 30000L) {
+                    // Wait exactly, but still log a message every 30sec.
+                    tdif = 30000L;
+                }
+                waitCondition(tdif);
             }
         }
     }
