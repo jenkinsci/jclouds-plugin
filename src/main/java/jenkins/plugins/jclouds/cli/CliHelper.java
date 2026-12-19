@@ -135,7 +135,7 @@ class CliHelper {
     }
 
     private static String getHashAttribute(String xml, String tag, String id) {
-        Pattern p = Pattern.compile(String.format("(?s).*?<%s sha256=\"([0-9a-fA-F]+)\">%s.*", tag, id));
+        Pattern p = Pattern.compile(String.format("(?s).*?<%s sha256=\"([0-9a-fA-F]+)\">%s.*", tag, Pattern.quote(id)));
         Matcher m = p.matcher(xml);
         if (m.matches()) {
             return m.group(1);
@@ -150,6 +150,12 @@ class CliHelper {
 
     private static void validateTemplateCredentials(JCloudsSlaveTemplate tpl, String xml, PrintStream verbose) {
         String id = tpl.getCredentialsId();
+        if ((null == id || id.isEmpty()) && tpl.getUseJnlp()) {
+            // Like in the form: Templates using JNLP do not need credentials.
+            verbose.println(String.format("No credentialsId in template %s, which uses JNLP", tpl.name));
+            validateAdminCredentials(tpl, xml, verbose);
+            return;
+        }
         if (null == CredentialsHelper.getCredentialsById(id)) {
             throw new IllegalStateException(
                     String.format("credentialsId %s of template %s does not resolve", id, tpl.name));
@@ -166,14 +172,22 @@ class CliHelper {
             } else {
                 verbose.println(String.format("Found credentialsId %s of template %s", id, tpl.name));
             }
-            id = tpl.getAdminCredentialsId();
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException("Could not calculate hashes for credentials of template " + tpl.name);
+        }
+        validateAdminCredentials(tpl, xml, verbose);
+    }
+
+    private static void validateAdminCredentials(JCloudsSlaveTemplate tpl, String xml, PrintStream verbose) {
+        try {
+            String id = tpl.getAdminCredentialsId();
             if (null != id) {
                 if (null == CredentialsHelper.getCredentialsById(id)) {
                     throw new IllegalStateException(
                             String.format("adminCredentialsId %s of template %s does not resolve", id, tpl.name));
                 }
-                hash = CredentialsHelper.getCredentialsHash(id);
-                ohash = getHashAttribute(xml, "adminCredentialsId", id);
+                String hash = CredentialsHelper.getCredentialsHash(id);
+                String ohash = getHashAttribute(xml, "adminCredentialsId", id);
                 if (!ohash.isEmpty()) {
                     if (!hash.equalsIgnoreCase(ohash)) {
                         throw new IllegalStateException(String.format(
@@ -215,6 +229,10 @@ class CliHelper {
             if (null != sid && !sid.isEmpty()) {
                 m = ConfigHelper.getUserDataHashes(List.of(sid));
                 String hash = m.get(sid);
+                if (null == hash) {
+                    throw new IllegalStateException(
+                            String.format("initScriptId %s in template %s does not resolve", sid, tpl.name));
+                }
                 String ohash = getHashAttribute(xml, "initScriptId", sid);
                 if (!ohash.isEmpty()) {
                     if (!hash.equalsIgnoreCase(ohash)) {

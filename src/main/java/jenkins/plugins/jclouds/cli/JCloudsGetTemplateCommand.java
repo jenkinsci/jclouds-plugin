@@ -22,6 +22,7 @@ import java.nio.charset.StandardCharsets;
 import java.security.NoSuchAlgorithmException;
 import java.util.List;
 import java.util.Map;
+import java.util.regex.Pattern;
 import jenkins.model.Jenkins;
 import jenkins.plugins.jclouds.compute.JCloudsCloud;
 import jenkins.plugins.jclouds.compute.JCloudsSlaveTemplate;
@@ -78,8 +79,12 @@ public class JCloudsGetTemplateCommand extends CLICommand {
                 xml = xml.replaceFirst(
                         "<adminCredentialsId>", String.format("<adminCredentialsId sha256=\"%s\">", hash));
             }
-            hash = CredentialsHelper.getCredentialsHash(tpl.getCredentialsId());
-            xml = xml.replaceFirst("<credentialsId>", String.format("<credentialsId sha256=\"%s\">", hash));
+            final String cid = tpl.getCredentialsId();
+            // Templates using JNLP may have no credentials.
+            if (null != cid && cid.length() > 0) {
+                hash = CredentialsHelper.getCredentialsHash(cid);
+                xml = xml.replaceFirst("<credentialsId>", String.format("<credentialsId sha256=\"%s\">", hash));
+            }
         } catch (NoSuchAlgorithmException e) {
             throw new IllegalStateException("Could not calculate hashes for credentials");
         }
@@ -96,13 +101,14 @@ public class JCloudsGetTemplateCommand extends CLICommand {
         Map<String, String> m = ConfigHelper.getUserDataHashes(ids);
         for (String id : ids) {
             String hash = m.get(id);
-            xml = xml.replaceFirst(String.format("<fileId>(%s)", id), String.format("<fileId sha256=\"%s\">$1", hash));
+            xml = xml.replaceFirst(
+                    String.format("<fileId>(%s)", Pattern.quote(id)), String.format("<fileId sha256=\"%s\">$1", hash));
         }
         String sid = tpl.getInitScriptId();
         if (null != sid && !sid.isEmpty()) {
             m = ConfigHelper.getUserDataHashes(List.of(sid));
             xml = xml.replaceFirst(
-                    String.format("<initScriptId>(%s)", sid),
+                    String.format("<initScriptId>(%s)", Pattern.quote(sid)),
                     String.format("<initScriptId sha256=\"%s\">$1", m.get(sid)));
         }
         return xml;
