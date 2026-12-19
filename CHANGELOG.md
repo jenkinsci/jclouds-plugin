@@ -1,6 +1,7 @@
 ## Changelog
 
 ### Version 2.48 (unreleased)
+- Fix leaked supplemental instances and capacity check failures of the build wrapper ([#379](https://github.com/jenkinsci/jclouds-plugin/pull/379))
 - Fix spurious "wait for phone home timed out" errors when launching agents ([#377](https://github.com/jenkinsci/jclouds-plugin/pull/377))
 - Remove the config migration of versions before 2.14, fix loading clouds with JNLP templates without credentials ([#376](https://github.com/jenkinsci/jclouds-plugin/pull/376))
 - Fix "Did you mean" warnings for existing image, hardware and location IDs ([#375](https://github.com/jenkinsci/jclouds-plugin/pull/375))
