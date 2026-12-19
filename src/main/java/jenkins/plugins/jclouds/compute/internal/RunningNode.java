@@ -47,35 +47,49 @@ public class RunningNode implements Serializable {
         this.template = template;
         this.shouldSuspend = shouldSuspend;
         this.node = node;
-        copyMetadata(null);
-    }
-
-    private void copyMetadata(PrintStream logger) {
         if (null != node) {
             nodeId = node.getId();
             nodeName = node.getName();
             hostName = node.getHostname();
-            String preferredAddress = null;
-            JCloudsCloud c = (JCloudsCloud) Jenkins.get().clouds.getByName(cloud);
-            if (null != c) {
-                for (JCloudsSlaveTemplate t : c.getTemplates()) {
-                    if (t.name.equals(template)) {
-                        preferredAddress = t.getPreferredAddress();
-                        break;
-                    }
-                }
+        }
+    }
+
+    /**
+     * Looks up the current address of the instance in its cloud. The address is
+     * remembered, so it is still known after the instance is gone.
+     */
+    private void updateAddress(PrintStream logger) {
+        if (null == nodeId) {
+            return;
+        }
+        JCloudsCloud c = (JCloudsCloud) Jenkins.get().clouds.getByName(cloud);
+        if (null == c) {
+            LOGGER.severe(String.format("Should not happen: No cloud named \"%s\" found", cloud));
+            return;
+        }
+        String preferredAddress = null;
+        for (JCloudsSlaveTemplate t : c.getTemplates()) {
+            if (t.name.equals(template)) {
+                preferredAddress = t.getPreferredAddress();
+                break;
             }
-            if (null != c) {
-                NodeMetadata md = c.getCompute().getNodeMetadata(nodeId);
-                nodeInstanceAddress = JCloudsLauncher.getConnectionAddress(md, logger, preferredAddress);
-            } else {
-                LOGGER.severe(String.format("Should not happen: No cloud named \"%s\" found", cloud));
-            }
+        }
+        NodeMetadata md = c.getCompute().getNodeMetadata(nodeId);
+        if (null == md) {
+            LOGGER.warning(String.format("Instance %s no longer exists in cloud %s", nodeId, cloud));
+            return;
+        }
+        try {
+            nodeInstanceAddress = JCloudsLauncher.getConnectionAddress(md, logger, preferredAddress);
+        } catch (IllegalStateException x) {
+            LOGGER.warning(x.getMessage());
         }
     }
 
     private void writeObject(final ObjectOutputStream oos) throws IOException {
-        copyMetadata(null);
+        if (null != node) {
+            updateAddress(null);
+        }
         oos.defaultWriteObject();
     }
 
@@ -85,22 +99,21 @@ public class RunningNode implements Serializable {
     }
 
     public String getNodeId() {
-        copyMetadata(null);
         return nodeId;
     }
 
     public String getNodeName() {
-        copyMetadata(null);
         return nodeName;
     }
 
     public String getHostName() {
-        copyMetadata(null);
         return hostName;
     }
 
     public String getNodeInstanceAddress(PrintStream logger) {
-        copyMetadata(logger);
+        if (null != node) {
+            updateAddress(logger);
+        }
         return nodeInstanceAddress;
     }
 
