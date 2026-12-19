@@ -18,10 +18,8 @@ package jenkins.plugins.jclouds.compute;
 import static org.jclouds.reflect.Reflection2.typeToken;
 
 import com.cloudbees.jenkins.plugins.sshcredentials.SSHUserPrivateKey;
-import com.cloudbees.jenkins.plugins.sshcredentials.impl.BasicSSHUserPrivateKey;
 import com.cloudbees.plugins.credentials.CredentialsMatchers;
 import com.cloudbees.plugins.credentials.CredentialsProvider;
-import com.cloudbees.plugins.credentials.CredentialsScope;
 import com.cloudbees.plugins.credentials.common.StandardUsernameCredentials;
 import com.cloudbees.plugins.credentials.common.StandardUsernameListBoxModel;
 import com.google.common.base.Predicate;
@@ -30,15 +28,12 @@ import com.google.common.collect.ImmutableSet.Builder;
 import com.google.common.collect.ImmutableSortedSet;
 import com.google.common.collect.Iterables;
 import com.google.inject.Module;
-import com.thoughtworks.xstream.converters.UnmarshallingContext;
 import edu.umd.cs.findbugs.annotations.CheckForNull;
 import edu.umd.cs.findbugs.annotations.NonNull;
 import hudson.Extension;
 import hudson.Functions;
 import hudson.RelativePath;
 import hudson.Util;
-import hudson.init.InitMilestone;
-import hudson.init.Initializer;
 import hudson.model.Computer;
 import hudson.model.Descriptor;
 import hudson.model.Failure;
@@ -58,9 +53,7 @@ import hudson.util.ComboBoxModel;
 import hudson.util.FormApply;
 import hudson.util.FormValidation;
 import hudson.util.ListBoxModel;
-import hudson.util.Secret;
 import hudson.util.StreamTaskListener;
-import hudson.util.XStream2;
 import jakarta.servlet.ServletException;
 import java.io.Closeable;
 import java.io.IOException;
@@ -118,7 +111,6 @@ import org.jenkinsci.plugins.cloudstats.CloudStatistics;
 import org.jenkinsci.plugins.cloudstats.ProvisioningActivity;
 import org.jenkinsci.plugins.cloudstats.TrackedPlannedNode;
 import org.kohsuke.accmod.Restricted;
-import org.kohsuke.accmod.restrictions.DoNotUse;
 import org.kohsuke.accmod.restrictions.NoExternalUse;
 import org.kohsuke.stapler.AncestorInPath;
 import org.kohsuke.stapler.DataBoundConstructor;
@@ -138,21 +130,7 @@ public class JCloudsCloud extends Cloud {
 
     static final Logger LOGGER = Logger.getLogger(JCloudsCloud.class.getName());
 
-    /** @deprecated Not used anymore, but retained for backward compatibility during deserialization. */
-    @Deprecated
-    private final transient String identity;
-    /** @deprecated Not used anymore, but retained for backward compatibility during deserialization. */
-    @Deprecated
-    private final transient Secret credential;
-
     public final String providerName;
-
-    /** @deprecated Not used anymore, but retained for backward compatibility during deserialization. */
-    @Deprecated
-    private final transient String privateKey;
-    /** @deprecated Not used anymore, but retained for backward compatibility during deserialization. */
-    @Deprecated
-    private final transient String publicKey; // NOPMD - unused private member
 
     /**
      * A provisioning, which has been planned, but whose agent has not been added to Jenkins yet.
@@ -873,10 +851,6 @@ public class JCloudsCloud extends Cloud {
         super(Util.fixEmptyAndTrim(profile));
         this.profile = Util.fixEmptyAndTrim(profile);
         this.providerName = Util.fixEmptyAndTrim(providerName);
-        this.identity = null; // Not used anymore, but retained for backward compatibility.
-        this.credential = null; // Not used anymore, but retained for backward compatibility.
-        this.privateKey = null; // Not used anymore, but retained for backward compatibility.
-        this.publicKey = null; // Not used anymore, but retained for backward compatibility.
         this.cloudGlobalKeyId = Util.fixEmptyAndTrim(cloudGlobalKeyId);
         this.cloudCredentialsId = Util.fixEmptyAndTrim(cloudCredentialsId);
         this.endPointUrl = Util.fixEmptyAndTrim(endPointUrl);
@@ -1435,8 +1409,6 @@ public class JCloudsCloud extends Cloud {
     @Extension
     public static class DescriptorImpl extends Descriptor<Cloud> {
 
-        static boolean needSave = false;
-
         /**
          * Human readable name of this kind of configurable object.
          * @return The human readable name of this object.
@@ -1636,74 +1608,6 @@ public class JCloudsCloud extends Cloud {
                 return FormValidation.error("The group prefix may contain lowercase letters and numbers only.");
             }
             return FormValidation.ok();
-        }
-
-        @Initializer(after = InitMilestone.JOB_LOADED)
-        public static void completed() throws IOException {
-            if (needSave) {
-                needSave = false;
-                LOGGER.info(">>>>>> auto-saving migrated config data...");
-                Jenkins.get().save();
-            }
-        }
-    }
-
-    @Restricted(DoNotUse.class)
-    public static class ConverterImpl extends XStream2.PassthruConverter<JCloudsCloud> {
-
-        static final Logger LOGGER = Logger.getLogger(ConverterImpl.class.getName());
-
-        public ConverterImpl(XStream2 xstream) {
-            super(xstream);
-        }
-
-        @Override
-        protected void callback(JCloudsCloud c, UnmarshallingContext context) {
-            boolean any = false;
-            if (isNullOrEmpty(c.getCloudGlobalKeyId()) && !isNullOrEmpty(c.privateKey)) {
-                LOGGER.info("Upgrading config data: cloud global key -> via credentials plugin");
-                c.setCloudGlobalKeyId(convertCloudPrivateKey(c.name, c.privateKey));
-                any = true;
-            }
-            if (isNullOrEmpty(c.getCloudCredentialsId()) && !isNullOrEmpty(c.identity)) {
-                LOGGER.info("Upgrading config data: cloud credentals -> via credentials plugin");
-                final String description = "JClouds cloud " + c.name + " - auto-migrated";
-                c.setCloudCredentialsId(CredentialsHelper.convertCredentials(description, c.identity, c.credential));
-                any = true;
-            }
-            for (JCloudsSlaveTemplate t : c.templates) {
-                if (t.upgrade()) {
-                    any = true;
-                }
-            }
-            if (any) {
-                LOGGER.info(String.format(">>>>>> cloud %s needs saving migrated config data", c.name));
-                ((JCloudsCloud.DescriptorImpl) c.getDescriptor()).needSave = true;
-            }
-        }
-
-        /**
-         * Converts the old privateKey into a new ssh-credential-plugin record.
-         * The name of this cloud instance is used as username.
-         * @param name The name of the JCloudsCloud.
-         * @param privateKey The old privateKey.
-         * @return The Id of the newly created  ssh-credential-plugin record.
-         */
-        private String convertCloudPrivateKey(final String name, final String privateKey) {
-            final String description = "JClouds cloud " + name + " - auto-migrated";
-            StandardUsernameCredentials u = new BasicSSHUserPrivateKey(
-                    CredentialsScope.SYSTEM,
-                    null,
-                    "Global key",
-                    new BasicSSHUserPrivateKey.DirectEntryPrivateKeySource(privateKey),
-                    null,
-                    description);
-            try {
-                return CredentialsHelper.storeCredentials(u);
-            } catch (IOException e) {
-                LOGGER.warning(String.format("Error while migrating privateKey: %s", e.getMessage()));
-            }
-            return null;
         }
     }
 
