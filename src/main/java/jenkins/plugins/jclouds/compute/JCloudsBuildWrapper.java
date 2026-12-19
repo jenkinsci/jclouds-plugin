@@ -222,48 +222,64 @@ public class JCloudsBuildWrapper extends SimpleBuildWrapper implements Serializa
             }
         }
         if (Iterables.size(runningNodes) > 0) {
-            // publish env vars selected by publishMeta to supplemental nodes
-            Map<String, String> metaData = new HashMap();
-            for (String k : Util.fixNull(publishMeta).split(" +")) {
-                if (initialEnvironment.containsKey(k)) {
-                    String v = initialEnvironment.get(k);
-                    metaData.put(k, v);
-                }
-            }
-            // Each node gets also a JCLOUDS_SUPPLEMENTAL_INDEX published
-            JCloudsCloud.publishMetadata(runningNodes, metaData, getIndexNameWithDefault());
             final Set<String> cloudsToPossiblyAbortWaiting = new HashSet<>();
-            // Optionally, wait for phone-home, blocks until all nodes have reported back availability or timeout.
             try {
-                final ConcurrentMap<JCloudsCloud, List<PhoneHomeMonitor>> waitParams =
-                        waitPhoneHomeSetup(runningNodes, listener.getLogger());
-                if (!waitParams.isEmpty()) {
-                    for (Map.Entry<JCloudsCloud, List<PhoneHomeMonitor>> entry : waitParams.entrySet()) {
-                        cloudsToPossiblyAbortWaiting.add(entry.getKey().getName());
-                        try {
-                            for (PhoneHomeMonitor phm : entry.getValue()) {
-                                phm.join();
-                                entry.getKey().unregisterPhoneHomeMonitor(phm);
-                            }
-                        } catch (InterruptedException x) {
-                            // abort all phone-home monitors that are still waiting
-                            for (PhoneHomeMonitor phm : entry.getValue()) {
-                                phm.ring();
-                            }
-                            throw x;
-                        }
+                // publish env vars selected by publishMeta to supplemental nodes
+                Map<String, String> metaData = new HashMap();
+                for (String k : Util.fixNull(publishMeta).split(" +")) {
+                    if (initialEnvironment.containsKey(k)) {
+                        String v = initialEnvironment.get(k);
+                        metaData.put(k, v);
                     }
                 }
-            } catch (InterruptedException x) {
-                throw new AbortException("Wait for phone-home aborted");
-            }
+                // Each node gets also a JCLOUDS_SUPPLEMENTAL_INDEX published
+                JCloudsCloud.publishMetadata(runningNodes, metaData, getIndexNameWithDefault());
+                // Optionally, wait for phone-home, blocks until all nodes have reported back availability or timeout.
+                waitForPhoneHome(runningNodes, listener, cloudsToPossiblyAbortWaiting);
 
-            List<String> ips = getInstanceIPs(runningNodes, listener.getLogger());
-            context.env(getEnvVarNameWithDefault(), ips.size() > 0 ? String.join(",", ips) : " ");
-            context.setDisposer(
-                    new JCloudsBuildWrapperDisposer(runningNodes, terminateNodes, cloudsToPossiblyAbortWaiting));
+                List<String> ips = getInstanceIPs(runningNodes, listener.getLogger());
+                context.env(getEnvVarNameWithDefault(), ips.size() > 0 ? String.join(",", ips) : " ");
+                context.setDisposer(
+                        new JCloudsBuildWrapperDisposer(runningNodes, terminateNodes, cloudsToPossiblyAbortWaiting));
+            } catch (InterruptedException | RuntimeException | Error x) {
+                // Without a disposer, nobody else would terminate the nodes.
+                listener.getLogger().println("Terminating supplemental nodes");
+                terminateNodes.apply(runningNodes);
+                JCloudsCloud.unregisterSupplementalCleanup(build);
+                throw x;
+            }
         } else {
             context.env(getEnvVarNameWithDefault(), " ");
+        }
+    }
+
+    private void waitForPhoneHome(
+            final Iterable<RunningNode> runningNodes, final TaskListener listener, final Set<String> waitingClouds)
+            throws InterruptedException {
+        final ConcurrentMap<JCloudsCloud, List<PhoneHomeMonitor>> waitParams =
+                waitPhoneHomeSetup(runningNodes, listener.getLogger());
+        try {
+            for (Map.Entry<JCloudsCloud, List<PhoneHomeMonitor>> entry : waitParams.entrySet()) {
+                waitingClouds.add(entry.getKey().getName());
+                for (PhoneHomeMonitor phm : entry.getValue()) {
+                    phm.join();
+                }
+            }
+        } catch (InterruptedException x) {
+            listener.getLogger().println("Wait for phone-home aborted");
+            // abort all phone-home monitors that are still waiting
+            for (List<PhoneHomeMonitor> monitors : waitParams.values()) {
+                for (PhoneHomeMonitor phm : monitors) {
+                    phm.ring();
+                }
+            }
+            throw x;
+        } finally {
+            for (Map.Entry<JCloudsCloud, List<PhoneHomeMonitor>> entry : waitParams.entrySet()) {
+                for (PhoneHomeMonitor phm : entry.getValue()) {
+                    entry.getKey().unregisterPhoneHomeMonitor(phm);
+                }
+            }
         }
     }
 
