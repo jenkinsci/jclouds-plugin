@@ -1,6 +1,9 @@
 ## Changelog
 
 ### Version 2.48 (unreleased)
+- Fix "Did you mean" warnings for existing image, hardware and location IDs ([#375](https://github.com/jenkinsci/jclouds-plugin/pull/375))
+- Escape the addresses on the agent page and mark only the connection address ([#374](https://github.com/jenkinsci/jclouds-plugin/pull/374))
+- Fix the selection of the address used to connect to agents ([#373](https://github.com/jenkinsci/jclouds-plugin/pull/373))
 - Fix agents without delay sometimes being provisioned only by the periodic round ([#371](https://github.com/jenkinsci/jclouds-plugin/pull/371))
 - Close uploaded files and limit waiting for the checksum in blobstore uploads ([#370](https://github.com/jenkinsci/jclouds-plugin/pull/370))
 - Don't terminate busy agents marked for deletion, and say so in the UI ([#368](https://github.com/jenkinsci/jclouds-plugin/pull/368))
