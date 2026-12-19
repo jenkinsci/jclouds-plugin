@@ -19,6 +19,7 @@ import com.google.common.base.Joiner;
 import edu.umd.cs.findbugs.annotations.CheckForNull;
 import edu.umd.cs.findbugs.annotations.NonNull;
 import edu.umd.cs.findbugs.annotations.Nullable;
+import hudson.Util;
 import hudson.util.ListBoxModel;
 import jakarta.activation.DataHandler;
 import jakarta.activation.DataSource;
@@ -217,8 +218,9 @@ public class ConfigHelper {
             DataSource ds = new ConfigDataSource(cfg, false, Map.of());
             String content = null == cfg.content ? "" : cfg.content;
             md.update(ds.getContentType().getBytes(StandardCharsets.UTF_8));
-            md.update(cfg.name.getBytes(StandardCharsets.UTF_8));
-            md.update(cfg.comment.getBytes(StandardCharsets.UTF_8));
+            // Name and comment are optional, e.g. with configuration as code.
+            md.update(Util.fixNull(cfg.name).getBytes(StandardCharsets.UTF_8));
+            md.update(Util.fixNull(cfg.comment).getBytes(StandardCharsets.UTF_8));
             String hash = hex.formatHex(md.digest(content.getBytes(StandardCharsets.UTF_8)));
             ret.put(cfg.id, hash);
         }
@@ -236,9 +238,5 @@ public class ConfigHelper {
             }
         }
         return cfgs;
-    }
-
-    public static String exportXml() {
-        return Jenkins.XSTREAM.toXML(getJCloudsConfigs());
     }
 }

@@ -90,18 +90,16 @@ public class ProvisionPlannedInstancesAndDestroyAllOnError
                                                 java.util.logging.Level.WARNING,
                                                 String.format(
                                                         "Error launching supplemental node #%d of %d from template %s in cloud %s",
-                                                        index,
+                                                        index + 1,
                                                         nodePlan.getCount(),
-                                                        plural,
                                                         nodePlan.getTemplateName(),
                                                         nodePlan.getCloudName()),
                                                 t);
                                         logger.warn(
                                                 t,
                                                 "Error launching supplemental node #%d of %d from template %s in cloud %s",
-                                                index,
+                                                index + 1,
                                                 nodePlan.getCount(),
-                                                plural,
                                                 nodePlan.getTemplateName(),
                                                 nodePlan.getCloudName());
                                     }
@@ -112,13 +110,22 @@ public class ProvisionPlannedInstancesAndDestroyAllOnError
             }
 
             if (0 < totalCount.get()) {
-                // REALLY block until all complete
+                // REALLY block until all complete. Otherwise, nodes still being launched would be left running.
+                // But keep an interrupt (e.g. aborting the build) for the caller, which terminates the nodes.
+                boolean interrupted = false;
                 while (successCount.get() + failedCount.get() < totalCount.get()) {
                     try {
                         Thread.sleep(500);
                     } catch (InterruptedException e) {
-                        LOGGER.warning("Interrupt while waiting for node launch");
+                        if (!interrupted) {
+                            LOGGER.warning("Interrupt while waiting for node launch");
+                            logger.warn("Interrupted while waiting for the supplemental nodes to launch");
+                        }
+                        interrupted = true;
                     }
+                }
+                if (interrupted) {
+                    Thread.currentThread().interrupt();
                 }
 
                 final ImmutableList<RunningNode> runningNodes = nodeBuilder.build();

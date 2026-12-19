@@ -17,7 +17,7 @@ import org.htmlunit.html.HtmlElement;
 import org.htmlunit.html.HtmlPage;
 import org.jvnet.hudson.test.JenkinsRule;
 
-class TestHelper {
+public class TestHelper {
 
     public static boolean findTemplate(JenkinsRule j, String cloud, String name) {
         JCloudsCloud c = (JCloudsCloud) j.jenkins.clouds.getByName(cloud);
@@ -83,7 +83,7 @@ class TestHelper {
                 "private rsa key for testing"));
     }
 
-    static String rsaPrivateKey() {
+    public static String rsaPrivateKey() {
         return RSA_PEM;
     }
 

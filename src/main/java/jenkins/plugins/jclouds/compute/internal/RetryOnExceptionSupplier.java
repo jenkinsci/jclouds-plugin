@@ -40,7 +40,7 @@ class RetryOnExceptionSupplier implements Callable<JCloudsNodeMetadata> {
                     return n;
                 }
             } catch (RuntimeException e) {
-                logger.warn("Exception creating a node: " + e.getMessage());
+                logger.warn("Exception creating a node: %s", e.getMessage());
                 // Something to log the e.getCause() which should be a
                 // RunNodesException
             }
