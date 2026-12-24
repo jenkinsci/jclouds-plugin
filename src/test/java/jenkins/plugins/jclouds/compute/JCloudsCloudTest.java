@@ -11,7 +11,6 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import java.net.URL;
 import java.util.List;
 import jenkins.model.Jenkins;
 import org.htmlunit.FailingHttpStatusCodeException;
@@ -122,8 +121,8 @@ class JCloudsCloudTest {
                 .getWebResponse()
                 .getContentAsString();
         assertThat(menu, containsString("Delete Cloud"));
-        wc.getPage(
-                wc.addCrumb(new WebRequest(new URL(j.getURL(), "manage/cloud/aws-profile/doDelete"), HttpMethod.POST)));
+        wc.getPage(wc.addCrumb(new WebRequest(
+                j.getURL().toURI().resolve("manage/cloud/aws-profile/doDelete").toURL(), HttpMethod.POST)));
         assertThat(j.jenkins.clouds, hasSize(0));
     }
 
