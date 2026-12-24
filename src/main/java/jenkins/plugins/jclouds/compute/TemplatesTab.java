@@ -19,7 +19,7 @@ public class TemplatesTab extends Tab {
 
     @Override
     public String getDisplayName() {
-        return "Templates";
+        return Messages.TemplatesTab_DisplayName();
     }
 
     @Override

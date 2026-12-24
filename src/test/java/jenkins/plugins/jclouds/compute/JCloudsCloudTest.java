@@ -18,7 +18,6 @@ import org.htmlunit.FailingHttpStatusCodeException;
 import org.htmlunit.HttpMethod;
 import org.htmlunit.WebAssert;
 import org.htmlunit.WebRequest;
-import org.htmlunit.html.DomNode;
 import org.htmlunit.html.HtmlAnchor;
 import org.htmlunit.html.HtmlButton;
 import org.htmlunit.html.HtmlDivision;
@@ -98,19 +97,20 @@ class JCloudsCloudTest {
         setUp(j);
         TestHelper.createTestCloud(j, "aws-profile");
         HtmlPage p = j.createWebClient().login(ADMIN).goTo("manage/cloud/aws-profile/");
-        List<DomNode> tabs = p.querySelectorAll(".jenkins-tabs__tab");
-        assertThat(tabs, hasSize(2));
-        assertThat(tabs.get(0).getTextContent().trim(), equalTo("Overview"));
-        assertThat(tabs.get(1).getTextContent().trim(), equalTo("Templates"));
+        HtmlAnchor tab = p.querySelectorAll(".jenkins-tabs__tab").stream()
+                .map(HtmlAnchor.class::cast)
+                .filter(t -> t.getTextContent().trim().equals("Agent templates"))
+                .findFirst()
+                .orElseThrow();
 
-        HtmlPage templates = ((HtmlAnchor) tabs.get(1)).click();
+        HtmlPage templates = tab.click();
         assertThat(templates.getUrl().toString(), equalTo(j.getURL() + "manage/cloud/aws-profile/templates"));
         assertThat(
                 templates
                         .querySelector(".jenkins-tabs__tab--selected")
                         .getTextContent()
                         .trim(),
-                equalTo("Templates"));
+                equalTo("Agent templates"));
         assertThat(templates.querySelector(".app-build-bar h1").getTextContent(), equalTo("aws-profile"));
     }
 
@@ -161,6 +161,8 @@ class JCloudsCloudTest {
         TestHelper.createTestCloud(j, "aws-profile");
 
         HtmlPage p = j.createWebClient().goTo("manage/cloud/aws-profile/new");
+        assertThat(p.querySelector(".app-build-bar h1").getTextContent(), equalTo("aws-profile"));
+        assertThat(p.querySelector(".app-build-content h2").getTextContent().trim(), equalTo("New agent template"));
         // Cloud has no templates, therfore the copy option should not exist
         HtmlDivision div = p.querySelector("div.optionalBlock-container");
         assertThat(div, nullValue());

@@ -1,7 +1,7 @@
 <?jelly escape-by-default='true'?>
 <j:jelly xmlns:j="jelly:core" xmlns:st="jelly:stapler" xmlns:l="/lib/layout" xmlns:f="/lib/form">
   <l:layout permission="${app.SYSTEM_READ}" title="${%Agent template}" type="one-column">
-    <l:breadcrumb id="jclouds" title="${%Templates}" href="../../templates"/>
+    <l:breadcrumb id="jclouds" title="${%Agent templates}" href="../../templates"/>
     <st:adjunct includes="jenkins.plugins.jclouds.fix-breadcrumbs"/>
     <l:breadcrumb title="${it.name}"/>
     <j:set var="readOnlyMode" value="${!app.hasPermission(app.ADMINISTER)}"/>

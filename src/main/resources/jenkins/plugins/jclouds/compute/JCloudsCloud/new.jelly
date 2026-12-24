@@ -1,13 +1,9 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <?jelly escape-by-default='true'?>
-<j:jelly xmlns:j="jelly:core" xmlns:f="/lib/form" xmlns:l="/lib/layout" xmlns:st="jelly:stapler">
-  <l:layout permission="${app.SYSTEM_READ}" title="${%New agent template}" type="one-column">
+<j:jelly xmlns:j="jelly:core" xmlns:f="/lib/form" xmlns:l="/lib/layout">
+  <l:cloud-subpage cloud="${it}" title="${%New agent template}">
     <j:set var="readOnlyMode" value="${!app.hasPermission(app.ADMINISTER)}"/>
-    <l:breadcrumb id="jclouds" title="${%Templates}" href="templates"/>
-    <st:adjunct includes="jenkins.plugins.jclouds.fix-breadcrumbs"/>
-    <l:breadcrumb title="${%New agent template}"/>
-    <l:main-panel>
-      <h1>${%New agent template}</h1>
+      <l:app-bar title="${%New agent template}" headingLevel="h2"/>
       <f:form method="post" action="create" name="config" class="jenkins-form">
         <!-- main body of the configuration -->
         <j:set var="descriptor" value="${it.descriptor}"/>
@@ -33,7 +29,6 @@
           </f:bottomButtonBar>
         </l:isAdmin>
       </f:form>
-    </l:main-panel>
-  </l:layout>
+  </l:cloud-subpage>
 
 </j:jelly>
