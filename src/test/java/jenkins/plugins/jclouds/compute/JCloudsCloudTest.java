@@ -11,12 +11,9 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import hudson.model.User;
 import java.net.URL;
 import java.util.List;
-import java.util.Map;
 import jenkins.model.Jenkins;
-import jenkins.model.experimentalflags.UserExperimentalFlagsProperty;
 import org.htmlunit.FailingHttpStatusCodeException;
 import org.htmlunit.HttpMethod;
 import org.htmlunit.WebAssert;
@@ -99,7 +96,6 @@ class JCloudsCloudTest {
     @Test
     void testCloudEntryPage(JenkinsRule j) throws Exception {
         setUp(j);
-        User.getById(ADMIN, true).addProperty(new UserExperimentalFlagsProperty(Map.of("new-agent-page.flag", "true")));
         TestHelper.createTestCloud(j, "aws-profile");
         HtmlPage p = j.createWebClient().login(ADMIN).goTo("manage/cloud/aws-profile/");
         List<DomNode> tabs = p.querySelectorAll(".jenkins-tabs__tab");
