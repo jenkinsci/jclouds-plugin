@@ -1,20 +1,15 @@
 <?jelly escape-by-default='true'?>
 <j:jelly xmlns:j="jelly:core" xmlns:st="jelly:stapler" xmlns:d="jelly:define" xmlns:l="/lib/layout"
          xmlns:t="/lib/hudson" xmlns:f="/lib/form">
-  <l:layout title="${it.name} - ${%Agent templates}" type="one-column">
-    <l:breadcrumb title="${%Templates}"/>
-
+  <l:cloud-subpage cloud="${it}" title="${%Agent templates}">
     <l:isAdmin>
-      <l:header>
-        <script src="${rootURL}/plugin/jclouds-jenkins/templates.js" type="text/javascript" />
-        <link rel="stylesheet" href="${rootURL}/plugin/jclouds-jenkins/templates.css" type="text/css" />
-      </l:header>
+      <script src="${rootURL}/plugin/jclouds-jenkins/templates.js" type="text/javascript" />
+      <link rel="stylesheet" href="${rootURL}/plugin/jclouds-jenkins/templates.css" type="text/css" />
     </l:isAdmin>
 
-    <l:main-panel>
       <j:choose>
         <j:when test="${not empty it.templates}">
-          <l:app-bar title="${it.name} - ${%Agent templates}">
+          <l:app-bar title="${%Agent templates}" headingLevel="h2">
             <l:isAdmin>
               <a name="newTemplate" class="jenkins-button jenkins-button--primary" href="new">
                 <l:icon src="symbol-add"/>
@@ -81,7 +76,7 @@
           <st:adjunct includes="lib.form.confirm" />
         </j:when>
         <j:otherwise>
-          <l:app-bar title="${it.name} - ${%Agent templates}"/>
+          <l:app-bar title="${%Agent templates}" headingLevel="h2"/>
           <div >
             <section>
               <div>
@@ -97,6 +92,5 @@
           </div>
         </j:otherwise>
       </j:choose>
-    </l:main-panel>
-  </l:layout>
+  </l:cloud-subpage>
 </j:jelly>

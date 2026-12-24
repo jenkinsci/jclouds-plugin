@@ -14,8 +14,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.util.List;
 import jenkins.model.Jenkins;
 import org.htmlunit.FailingHttpStatusCodeException;
+import org.htmlunit.HttpMethod;
 import org.htmlunit.WebAssert;
-import org.htmlunit.html.DomElement;
+import org.htmlunit.WebRequest;
 import org.htmlunit.html.HtmlAnchor;
 import org.htmlunit.html.HtmlButton;
 import org.htmlunit.html.HtmlDivision;
@@ -92,30 +93,36 @@ class JCloudsCloudTest {
 
     @Test
     void testCloudEntryPage(JenkinsRule j) throws Exception {
+        setUp(j);
         TestHelper.createTestCloud(j, "aws-profile");
-        HtmlPage p = j.createWebClient().goTo("manage/cloud/aws-profile/");
-        List<HtmlAnchor> tasks = p.getByXPath("//a[contains(@class, 'task-link')]");
-        assertThat(tasks, hasSize(5));
-        assertThat(tasks.get(0).getHrefAttribute(), equalTo("."));
-        assertThat(tasks.get(1).getHrefAttribute(), equalTo("templates"));
-        assertThat(tasks.get(2).getHrefAttribute(), equalTo("configure"));
-        assertThat(tasks.get(3).getHrefAttribute(), equalTo("#")); // Delete
-        assertThat(tasks.get(4).getHrefAttribute(), equalTo("/jenkins/cloud-stats/"));
+        HtmlPage p = j.createWebClient().login(ADMIN).goTo("manage/cloud/aws-profile/");
+        HtmlAnchor tab = p.querySelectorAll(".jenkins-tabs__tab").stream()
+                .map(HtmlAnchor.class::cast)
+                .filter(t -> t.getTextContent().trim().equals("Agent templates"))
+                .findFirst()
+                .orElseThrow();
+
+        HtmlPage templates = tab.click();
+        assertThat(templates.getUrl().toString(), equalTo(j.getURL() + "manage/cloud/aws-profile/templates"));
+        assertThat(
+                templates
+                        .querySelector(".jenkins-tabs__tab--selected")
+                        .getTextContent()
+                        .trim(),
+                equalTo("Agent templates"));
+        assertThat(templates.querySelector(".app-build-bar h1").getTextContent(), equalTo("aws-profile"));
     }
 
     @Test
     void testCloudDelete(JenkinsRule j) throws Exception {
         TestHelper.createTestCloud(j, "aws-profile");
-        HtmlPage p = j.createWebClient().goTo("manage/cloud/aws-profile/");
-        List<HtmlAnchor> tasks = p.getByXPath("//a[contains(@class, 'task-link')]");
-        assertThat(tasks, hasSize(5));
-        // click delete
-        tasks.get(3).fireEvent("click");
-        DomElement dialog = p.querySelector("dialog.jenkins-dialog");
-        assertThat(dialog, notNullValue());
-        DomElement ok = dialog.querySelector("button.jenkins-button[data-id='ok']");
-        // confirm deletion
-        ok.fireEvent("click");
+        JenkinsRule.WebClient wc = j.createWebClient();
+        String menu = wc.goTo("manage/cloud/aws-profile/contextMenu?menu-only=true", "application/json")
+                .getWebResponse()
+                .getContentAsString();
+        assertThat(menu, containsString("Delete Cloud"));
+        wc.getPage(wc.addCrumb(new WebRequest(
+                j.getURL().toURI().resolve("manage/cloud/aws-profile/doDelete").toURL(), HttpMethod.POST)));
         assertThat(j.jenkins.clouds, hasSize(0));
     }
 
@@ -153,6 +160,8 @@ class JCloudsCloudTest {
         TestHelper.createTestCloud(j, "aws-profile");
 
         HtmlPage p = j.createWebClient().goTo("manage/cloud/aws-profile/new");
+        assertThat(p.querySelector(".app-build-bar h1").getTextContent(), equalTo("aws-profile"));
+        assertThat(p.querySelector(".app-build-content h2").getTextContent().trim(), equalTo("New agent template"));
         // Cloud has no templates, therfore the copy option should not exist
         HtmlDivision div = p.querySelector("div.optionalBlock-container");
         assertThat(div, nullValue());

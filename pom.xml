@@ -58,7 +58,7 @@ limitations under the License.
     <jclouds.version>2.7.7</jclouds.version>
     <!-- https://www.jenkins.io/doc/developer/plugin-development/choosing-jenkins-baseline/ -->
     <jenkins.baseline>2.568</jenkins.baseline>
-    <jenkins.version>${jenkins.baseline}.3</jenkins.version>
+    <jenkins.version>2.597-rc39196.0119f235056f</jenkins.version>
     <gitHubRepo>jenkinsci/jclouds-plugin</gitHubRepo>
     <spotless.check.skip>false</spotless.check.skip>
     <ban-junit4-imports.skip>false</ban-junit4-imports.skip>
